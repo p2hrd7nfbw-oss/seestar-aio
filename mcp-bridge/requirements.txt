@@ -1,0 +1,4 @@
+# The official MCP Python SDK. Pinned below 2.0: v2 renamed FastMCP to MCPServer and changed the API
+# this script uses. "pip install -r requirements.txt" gets the latest compatible 1.x release.
+mcp[cli]<2
+requests

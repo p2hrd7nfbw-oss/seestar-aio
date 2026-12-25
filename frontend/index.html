@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>All-in-One Seestar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>All-in-One Seestar</h1>
+  <div id="activity" title="Click for the last few things the scope did">
+    <div id="act-text">Not connected</div><div id="act-bar"><div id="act-fill"></div></div>
+    <div id="act-alarm"></div>
+    <div id="act-hist" hidden></div>
+  </div>
+  <span id="mode" class="pill"></span>
+  <select id="mode-sel" title="Real telescope or the built-in simulator. Simulator files go to a separate captures_sim folder.">
+    <option value="alpaca">Real telescope</option><option value="simulator">Simulator</option>
+  </select>
+  <button id="btn-devices" title="Show connected devices and their status" hidden>🔌 Devices</button>
+  <button id="btn-settings" title="Mount, ASTAP, and camera settings">⚙ Settings</button>
+  <button id="btn-guide" title="How to set up and use the app">📖 Guide</button>
+  <button id="btn-err-log" title="Show error log" style="position:relative">⚠ Errors<span id="err-log-badge" hidden style="position:absolute;top:-4px;right:-4px;background:#f85149;color:#fff;border-radius:9px;font-size:10px;padding:1px 5px;min-width:14px;text-align:center"></span></button>
+  <button id="btn-reload" title="Reload the screen (same as F5)" onclick="location.reload()">⟳</button>
+  <button id="btn-restart" title="Close the whole app and start it again (needed after an update to the program files)">⏻ Restart</button>
+  <button id="btn-live">Live view</button>
+  <button id="btn-connect">Connect</button>
+  <button id="btn-disconnect" hidden>Disconnect</button>
+  <button id="btn-abort" class="danger">Abort slew</button>
+</header>
+
+<!-- Shown until a location is set -->
+<div id="site-banner" hidden>Your location isn't set, so target heights, tonight's list and the weather are wrong. <button id="site-banner-go">Set location</button></div>
+
+<!-- Guide modal: docs/GUIDE.md -->
+<div id="guide-modal" hidden>
+  <div id="guide-box">
+    <button id="btn-guide-close" title="Close">✕</button>
+    <div id="guide-body">Loading…</div>
+  </div>
+</div>
+
+<!-- Error log modal -->
+<div id="err-log-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9999;display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:20px;min-width:460px;max-width:680px;max-height:80vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h2 style="margin:0">Error log</h2>
+      <div style="display:flex;gap:8px">
+        <button id="btn-err-clear" style="font-size:12px">Clear</button>
+        <button id="btn-err-close" style="font-size:18px;line-height:1;padding:2px 8px">✕</button>
+      </div>
+    </div>
+    <div id="err-log-list"><!-- filled by JS --></div>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div id="settings-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9999;display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:20px;min-width:420px;max-width:580px;max-height:85vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <h2 style="margin:0">⚙ Settings</h2>
+      <button id="btn-settings-close" style="font-size:18px;line-height:1;padding:2px 8px">✕</button>
+    </div>
+
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em">Your location</div>
+    <div class="row" style="gap:10px;align-items:center;margin-bottom:4px">
+      <label style="font-size:12px">Latitude <input id="site-lat" type="number" min="-90" max="90" step="any" style="width:90px"></label>
+      <label style="font-size:12px">Longitude <input id="site-lon" type="number" min="-180" max="180" step="any" style="width:90px"></label>
+      <button id="site-save" style="font-size:12px">Save</button>
+    </div>
+    <div id="site-status" class="muted" style="font-size:11px;margin-bottom:16px">Decimal degrees. South and west are negative.</div>
+
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em">Mount</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
+      <label style="font-size:12px;white-space:nowrap">Mode
+        <select id="mount-mode" style="font-size:12px;margin-left:4px">
+          <option value="equatorial" selected>Equatorial (wedge)</option>
+          <option value="altaz">Alt-Az</option>
+        </select>
+      </label>
+      <label style="font-size:12px;white-space:nowrap" title="Sidereal tracks stars; Lunar tracks the Moon; Solar tracks the Sun">Tracking
+        <select id="tracking-rate" style="font-size:12px;margin-left:4px">
+          <option value="0">Sidereal</option>
+          <option value="1">Lunar</option>
+          <option value="2">Solar</option>
+        </select>
+      </label>
+      <span id="tracking-rate-status" class="muted" style="font-size:11px"></span>
+    </div>
+
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em">Plate solving (ASTAP)</div>
+    <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px">
+      <div class="row" style="gap:6px;align-items:center">
+        <label style="font-size:12px;white-space:nowrap">Path</label>
+        <input id="astap-path" type="text" style="flex:1;font-size:12px;min-width:0" placeholder="auto-detect">
+        <button id="astap-save" style="font-size:12px">Save</button>
+        <button id="astap-test" style="font-size:12px">Test</button>
+      </div>
+      <div id="astap-status" class="muted" style="font-size:11px"></div>
+      <label style="font-size:12px;display:flex;gap:6px;align-items:center">
+        <input id="solve-on-slew" type="checkbox" checked>
+        Plate-solve after each slew
+      </label>
+    </div>
+
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em">Wide angle camera</div>
+    <div class="row" style="gap:10px;align-items:center;margin-bottom:4px">
+      <label class="muted mini" title="Wide camera horizontal field of view in degrees. Adjust until old dots land where you clicked after a nudge. Measure exactly by plate-solving a wide frame.">Wide FOV °
+        <input id="hz-wide-fov" type="number" value="58.5" min="30" max="80" step="0.5" style="width:56px;margin-left:6px">
+      </label>
+    </div>
+  </div>
+</div>
+
+<!-- Devices modal -->
+<div id="devices-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9999;display:flex;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:20px;min-width:420px;max-width:600px;max-height:80vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <h2 style="margin:0">Devices</h2>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="btn-devices-reconnect-all" style="font-size:12px">↺ Reconnect all</button>
+        <button id="btn-devices-close" style="font-size:18px;line-height:1;padding:2px 8px">✕</button>
+      </div>
+    </div>
+    <div id="devices-list"><!-- filled by JS --></div>
+  </div>
+</div>
+
+<!-- Tab navigation -->
+<nav id="tab-nav">
+  <button class="tab-btn active" data-tab="observe">🔭 Observe</button>
+  <button class="tab-btn" data-tab="sky">🌌 Sky</button>
+  <button class="tab-btn" data-tab="horizon">🏔 Horizon</button>
+  <button class="tab-btn" data-tab="library">📂 Library</button>
+  <button class="tab-btn" data-tab="atlas">🗺 Atlas</button>
+  <button class="tab-btn" data-tab="weather">🌤 Weather</button>
+</nav>
+
+<main>
+  <!-- ═══ OBSERVE TAB ═══ -->
+  <div class="tab-panel" id="tab-observe">
+    <div class="tab-col tab-col-wide">
+      <!-- Exposure panel: connect, take pictures, live stack view and its stretch controls -->
+      <div class="card" id="preview-card">
+        <h2 style="display:flex;align-items:center;gap:8px">
+          <span style="flex:1">Latest exposure <small>(auto-stretched, display only)</small></span>
+          <button id="btn-enlarge" hidden>Enlarge</button>
+        </h2>
+        <img id="preview" alt="latest exposure" hidden>
+        <div id="preview-note" class="muted" hidden>No frame yet. Start a capture.</div>
+        <div class="row" id="stack-row" hidden style="margin-top:6px">
+          <button id="stk-single" class="on" title="Show the latest single exposure">Single frame</button>
+          <button id="stk-stack" title="Show the live stack: frames aligned on the stars and averaged">Live stack</button>
+          <span id="stk-info" class="muted" style="font-size:12px;flex:1"></span>
+          <label class="muted" style="font-size:12px" title="Align and average each new light frame as it is saved"><input id="stk-on" type="checkbox" checked> Stack as frames arrive</label>
+          <button id="stk-reset" style="font-size:12px" title="Throw the stack away and start over">Reset stack</button>
+          <button id="stk-save" style="font-size:12px" title="Save the stack as a FITS file (plus a PNG) in the target's folder">Save stack</button>
+        </div>
+        <div class="row" id="stack-opts" hidden style="margin-top:4px">
+          <label class="muted" style="font-size:12px" title="While stacking, skip pixels far outside what the stack has seen there: satellite and plane trails, hot pixels"><input id="stk-rej" type="checkbox" checked> Reject trails/outliers</label>
+          <label class="muted" style="font-size:12px" title="Flatten light-pollution glow and vignetting. Mild fits a simple tilt; Strong uses a finer grid and can flatten faint, large nebulosity if overused">Background
+            <select id="stk-grad" style="font-size:12px"><option value="0" selected>Off</option><option value="1">Mild</option><option value="2">Strong</option></select></label>
+          <label class="muted" style="font-size:12px">Noise reduction
+            <select id="stk-dn" style="font-size:12px"><option value="0" selected>Off</option><option value="1">Low</option><option value="2">Medium</option><option value="3">High</option></select></label>
+          <label class="muted" style="font-size:12px" title="Shrink and dim the stars so the nebula stands out. Low dims them; High removes most. Nebulae and galaxies are left alone. Affects the picture and saved PNG, never the FITS file">Star reduction
+            <select id="stk-sr" style="font-size:12px"><option value="0" selected>Off</option><option value="1">Low</option><option value="2">High</option></select></label>
+          <label class="muted" style="font-size:12px">Stretch
+            <select id="stk-st" style="font-size:12px"><option value="0" selected>Soft</option><option value="1">Normal</option><option value="2">Strong</option></select></label>
+          <label class="muted" style="font-size:12px">Colour
+            <select id="stk-sat" style="font-size:12px"><option value="0" selected>Normal</option><option value="1">Vivid</option><option value="2">Extra</option></select></label>
+          <label class="mini" style="font-size:12px" title="A second, whole-frame colour balance pass on top of the usual star-based one. Can catch a residual colour cast in nebulosity that star balancing alone misses. Off by default; affects the picture and saved PNG, never the FITS file."><input id="stk-cc" type="checkbox"> Colour calib.</label>
+          <label class="mini" style="font-size:12px" title="Bright cores (the Trapezium in Orion, a bright galaxy core) fade smoothly toward white instead of clipping into a flat disc. Off by default; affects the picture and saved PNG, never the FITS file.">
+            <input id="stk-hl" type="checkbox"> Protect bright cores</label>
+          <label class="mini" style="font-size:12px" title="A gentle unsharp mask on the final picture. Off by default; affects the picture and saved PNG, never the FITS file."><input id="stk-sh" type="checkbox"> Sharpen</label>
+          <button id="stk-hist-toggle" style="font-size:12px" title="Adjustable black point, midtones and white point, like a histogram stretch tool">Levels…</button>
+        </div>
+        <div class="row" id="stack-hist" hidden style="margin-top:4px;flex-direction:column;gap:4px">
+          <canvas id="stk-hist-canvas" width="512" height="90" style="width:100%;max-width:512px;height:90px;background:#111;border-radius:4px"></canvas>
+          <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap">
+            <label class="muted mini">Black <input id="stk-bp" type="range" min="0" max="255" value="0" style="width:110px"> <span id="stk-bp-v">0</span></label>
+            <label class="muted mini">Mid <input id="stk-mp" type="range" min="1" max="254" value="128" style="width:110px"> <span id="stk-mp-v">128</span></label>
+            <label class="muted mini">White <input id="stk-wp" type="range" min="0" max="255" value="255" style="width:110px"> <span id="stk-wp-v">255</span></label>
+            <button id="stk-hist-auto" style="font-size:12px" title="Pick black and white points from the stack's own histogram, clipping about 0.1% at each end">Auto</button>
+            <button id="stk-hist-reset" style="font-size:12px" title="Back to 0 / 128 / 255 (no change)">Reset levels</button>
+          </div>
+        </div>
+        <div class="row" id="capture-row" hidden>
+          <label title="Switches exposure, gain, frame count and tracking speed for what you are shooting. It changes by itself when you point at the Sun, the Moon or a planet. Your own changes are remembered for each mode.">Mode
+            <select id="obs-mode"><option value="dso">Deep sky</option><option value="moon">Moon</option><option value="planet">Planet</option><option value="sun">Sun</option></select></label>
+          <label>Exp (s) <input id="exp" type="number" value="10" min="0.0001" max="60" step="any"></label>
+          <label>Gain <input id="gain" type="number" value="80" min="0" max="600"></label>
+          <label title="0 = keep going until you press Stop">Frames <input id="frames" type="number" value="1" min="0" max="9999"></label>
+          <label>Filter <select id="filt"></select></label>
+          <label>Target <input id="tname" type="text" placeholder="auto" style="width:110px"></label>
+          <button id="btn-cap">Start capture</button>
+        </div>
+        <button id="obs-center" type="button" hidden title="Find the Sun, Moon or planet in a short frame and nudge the scope until it sits in the middle (the plate solver cannot do this, it needs stars).">Centre on disc</button>
+        <div id="obs-mode-note" class="muted" style="font-size:12px;margin:4px 0 0" hidden></div>
+      </div>
+    </div>
+    <div class="split split-v" title="Drag to resize. Double-click to reset."></div>
+    <div class="tab-col tab-col-narrow">
+      <!-- Telescope panel: connection, position, battery, slew and capture status -->
+      <div class="card" id="status-card">
+        <h2>Telescope</h2>
+        <dl id="status"></dl>
+        <div id="goto-box" style="margin:8px 0 10px">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:5px">Slew to coordinates</div>
+          <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
+            <label class="muted mini">RA <input id="goto-ra" type="text" placeholder="5h 35m 17s or 83.82" style="width:130px"></label>
+            <select id="goto-ra-unit" style="font-size:12px" title="Unit for a plain-number RA"><option value="h">hours</option><option value="d">degrees</option></select>
+            <label class="muted mini">Dec <input id="goto-dec" type="text" placeholder="-5° 23' 28&quot; or -5.39" style="width:130px"></label>
+            <button id="goto-go">Slew</button>
+          </div>
+          <div id="goto-msg" class="muted" style="font-size:11px;margin-top:3px"></div>
+        </div>
+        <!-- Camera selector: shown when wide camera is available -->
+        <div id="camera-selector" hidden style="margin-bottom:10px">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:5px">Active camera</div>
+          <div class="row" style="gap:6px">
+            <button id="cam-btn-telephoto" class="cam-btn active-cam" data-cam="telephoto">📷 Telephoto</button>
+            <button id="cam-btn-wide" class="cam-btn" data-cam="wide">🔭 Wide angle</button>
+            <span id="cam-status" class="muted" style="font-size:11px;align-self:center"></span>
+          </div>
+        </div>
+        <!-- Dew heater: switches the scope's built-in heater -->
+        <div id="dew-box" style="margin-bottom:10px">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:5px">Dew heater</div>
+          <div class="row" style="gap:6px;align-items:center">
+            <button id="dew-on" title="Turn the scope's dew heater on">On</button>
+            <button id="dew-off" title="Turn the scope's dew heater off">Off</button>
+            <span id="dew-msg" class="muted" style="font-size:11px">checking…</span>
+          </div>
+        </div>
+        <div id="solve-status" hidden></div>
+      </div>
+      <!-- Focus panel: focuser position, manual moves, autofocus and daytime focus -->
+      <div class="card" id="focus-card">
+        <h2>Focus <small id="focus-sub"></small></h2>
+        <div id="focus-body" class="muted">Connect to use the focuser.</div>
+        <div id="focus-controls" hidden>
+          <div class="row" id="focus-nudge" style="margin-top:0"></div>
+          <div class="row">
+            <label class="mini">go to <input id="focus-goto" type="number" min="0" max="2600"></label>
+            <button id="btn-focus-goto">Go</button>
+            <button id="btn-focus-return" hidden></button>
+          </div>
+          <h2 style="margin-top:10px">Autofocus</h2>
+          <div class="row" style="margin-top:0">
+            <label class="mini">step <input id="af-step" type="number" value="10" min="1" max="500"></label>
+            <label class="mini">each side <input id="af-count" type="number" value="6" min="2" max="20"></label>
+            <label class="mini">exp s <input id="af-exp" type="number" value="2" min="0.1" max="30" step="0.1"></label>
+          </div>
+          <div class="row">
+            <label class="mini" title="First search a much larger stretch of the focuser, then fine-tune around the sharpest spot"><input id="af-wide" type="checkbox" checked> wide search first</label>
+          </div>
+          <div class="row">
+            <button id="btn-af">Run autofocus</button>
+            <button id="btn-af-stop" class="danger" hidden>Stop</button>
+            <span id="af-state" class="muted"></span>
+          </div>
+          <canvas id="af-plot" width="300" height="110" hidden></canvas>
+          <div class="muted" style="font-size:12px">Point at a star-rich field. Sweeps the focuser, measures star size (HFR, lower is sharper), moves to the best spot. It remembers where it started.</div>
+          <h2 style="margin-top:12px">Daytime focus (contrast)</h2>
+          <div class="muted" style="font-size:12px;margin-bottom:6px">For wide-angle or daytime use. Points at the landscape, sweeps the focuser, maximises sharpness. Use very short exposures to avoid overexposure.</div>
+          <div class="row" style="margin-top:0">
+            <label class="mini">step <input id="df-step" type="number" value="30" min="1" max="300"></label>
+            <label class="mini">each side <input id="df-count" type="number" value="8" min="2" max="20"></label>
+            <label class="mini">exp s <input id="df-exp" type="number" value="0.001" min="0.00003" max="0.1" step="0.0001"></label>
+          </div>
+          <div class="row">
+            <button id="btn-df">Run daytime focus</button>
+            <button id="btn-df-stop" class="danger" hidden>Stop</button>
+            <span id="df-state" class="muted"></span>
+          </div>
+          <canvas id="df-plot" width="300" height="110" hidden></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ SKY TAB ═══ -->
+  <div class="tab-panel" id="tab-sky" hidden>
+    <div class="tab-col tab-col-wide">
+      <!-- Sky map (Aladin): background survey, filters, right-click menu -->
+      <div class="card" id="sky-card">
+        <div class="row" style="margin:0 0 8px">
+          <h2 style="margin:0;flex:1">Sky map</h2>
+          <label class="muted">Background
+            <select id="survey">
+              <option value="P/Mellinger/color" selected>Milky Way (Mellinger)</option>
+              <option value="P/DM/I/345/gaia2">Gaia stars (dark)</option>
+              <option value="P/2MASS/color">2MASS infrared</option>
+              <option value="P/DSS2/color">DSS2 photo</option>
+            </select>
+          </label>
+          <button id="btn-center">Center on telescope</button>
+          <button id="btn-tiles" title="Save this background to your PC so the map loads from disk. Size does not matter.">Save tiles</button>
+        </div>
+        <div class="row" id="map-filters" style="margin:0 0 8px">
+          <label class="muted" title="Hide objects fainter than this. Lower number = brighter. About 11 is a rule of thumb for a Seestar, not tested on your frames.">Brighter than mag
+            <input id="f-mag" type="range" min="4" max="14" step="0.5" value="11"> <b id="f-mag-v">11</b></label>
+          <label class="muted" title="Hide objects smaller than this (arcminutes). The Seestar field is about 78 x 44 arcmin.">Min size
+            <input id="f-size" type="range" min="0" max="30" step="1" value="0"> <b id="f-size-v">0</b>'</label>
+          <label class="muted"><input id="f-dso" type="checkbox" checked> Deep sky</label>
+          <label class="muted"><input id="f-stars" type="checkbox" checked> Bright stars</label>
+          <label class="muted" title="RA/Dec coordinate lines on the map (needs Aladin to support it)"><input id="f-grid" type="checkbox" checked> Grid</label>
+          <span class="muted" id="f-count"></span>
+        </div>
+        <div class="row" id="map-types" style="margin:0 0 8px" title="Which kinds of object to show on the map, the sky view and in the best-targets list">
+          <span class="muted">Show:</span>
+          <label class="muted"><input type="checkbox" data-types="G" checked> Galaxies <span class="tcount"></span></label>
+          <label class="muted"><input type="checkbox" data-types="OC" checked> Open clusters <span class="tcount"></span></label>
+          <label class="muted"><input type="checkbox" data-types="GC" checked> Globular clusters <span class="tcount"></span></label>
+          <label class="muted"><input type="checkbox" data-types="EN,RN" checked> Nebulae <span class="tcount"></span></label>
+          <label class="muted"><input type="checkbox" data-types="PN" checked> Planetary nebulae <span class="tcount"></span></label>
+          <label class="muted"><input type="checkbox" data-types="SNR" checked> Supernova remnants <span class="tcount"></span></label>
+          <label class="muted"><input type="checkbox" data-types="AST" checked> Other <span class="tcount"></span></label>
+          <button id="f-types-all" class="small" type="button">All</button>
+          <button id="f-types-none" class="small" type="button">None</button>
+        </div>
+        <div id="aladin"></div>
+        <div id="sky-msg" class="muted"></div>
+      </div>
+      <div class="split split-h" title="Drag to resize. Double-click to reset."></div>
+      <!-- Sky View: dome or panorama of what is above the horizon now, with the time slider -->
+      <div class="card" id="skyview-card">
+        <div class="row" style="margin:0 0 6px">
+          <h2 style="margin:0;flex:1">Sky view <small id="sv-time"></small></h2>
+          <button id="sv-dome" class="on" title="Looking up: zenith in the middle, horizon at the edge, north at the top, east on the left">Dome</button>
+          <button id="sv-pano" title="Flat strip: compass direction across, height up">Panorama</button>
+          <label class="muted"><input id="sv-eq" type="checkbox" checked> Celestial equator</label>
+          <label class="muted" title="Lines of right ascension (every 2 hours) and declination (every 30 degrees)"><input id="sv-grid" type="checkbox"> RA / Dec grid</label>
+          <label class="muted"><input id="sv-names" type="checkbox"> All names</label>
+        </div>
+        <div class="row" style="margin:0 0 6px">
+          <label class="muted" style="flex:1" title="Drag to see the sky later tonight (or earlier). Stars and targets move; your horizon stays put.">Time
+            <input id="sv-slider" type="range" min="-6" max="18" step="0.25" value="0" style="width:60%"> <b id="sv-off">now</b></label>
+          <button id="sv-now">Now</button>
+          <button id="sv-zoom-reset" title="Scroll on the sky view to zoom in, drag to pan around; this puts it back to the plain, un-zoomed view">Reset zoom</button>
+        </div>
+        <div class="sv-box"><canvas id="sv-canvas"></canvas></div>
+        <div id="sv-tip" class="muted">Hover an object for its name, click it to select, scroll to zoom, drag to pan. Tonight's sky from your location, no internet needed.</div>
+      </div>
+    </div>
+    <div class="split split-v" title="Drag to resize. Double-click to reset."></div>
+    <div class="tab-col tab-col-narrow">
+      <!-- Targets: tonight's best objects and favourites -->
+      <div class="card" id="targets-card">
+        <h2>Targets <small>favorites, then best tonight</small></h2>
+        <ol id="targets"></ol>
+      </div>
+      <!-- Selected object: details and the slew / add-to-playlist buttons -->
+      <div class="card" id="obj-card" hidden>
+        <h2 id="obj-name"></h2>
+        <div id="obj-info" class="muted"></div>
+        <div class="row">
+          <button id="obj-slew">Slew to it</button>
+          <button id="obj-queue">Add to queue</button>
+          <button id="obj-fav" hidden>☆ Favorite</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ HORIZON TAB ═══ -->
+  <div class="tab-panel" id="tab-horizon" hidden>
+    <div class="tab-col tab-col-full">
+      <!-- Horizon: your horizon line, automatic scan and manual aiming -->
+      <div class="card" id="horizon-card">
+        <h2>Horizon <small id="hz-count"></small></h2>
+        <p class="muted">Tells the app where trees and buildings block the sky, so blocked targets are flagged and shaded on the Sky view. Two ways: trace it by hand, or let the scope photograph it.</p>
+        <div class="row"><button id="hz-trace">Trace by hand on the panorama</button> <button id="hz-undo">Undo point</button> <button id="hz-clear">Clear horizon</button></div>
+        <div class="row"><button id="hz-paint" title="Opens the stitched picture of your whole horizon. Paint over the fence, house and trees, then save it as your horizon.">Paint obstructions on the stitched picture</button></div>
+        <h3>Manual aim</h3>
+        <p class="muted">Use the arrows to aim the scope, watch the live frame, then click the skyline. Each click records one horizon point at that altitude and azimuth.</p>
+        <div id="hz-manual-section">
+          <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
+            <label class="muted mini">Camera
+              <select id="hz-manual-camera">
+                <option value="telephoto">Telephoto</option>
+                <option value="wide">Wide angle</option>
+              </select>
+            </label>
+            <label class="muted mini">Rotation
+              <select id="hz-rotation">
+                <option value="0">0°</option>
+                <option value="90">90° CW</option>
+                <option value="180">180°</option>
+                <option value="270">270° CW</option>
+              </select>
+            </label>
+            <label class="muted mini">Step °
+              <input id="hz-nudge-step" type="number" value="3" min="0.5" max="20" step="0.5" style="width:52px">
+            </label>
+          </div>
+          <!-- D-pad -->
+          <div style="display:grid;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(3,36px);gap:3px;margin:8px 0">
+            <div></div>
+            <button class="hz-dpad" data-daz="0"  data-dalt="1"  title="Up">▲</button>
+            <div></div>
+            <button class="hz-dpad" data-daz="-1" data-dalt="0"  title="Left (west)">◀</button>
+            <div style="display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted)">aim</div>
+            <button class="hz-dpad" data-daz="1"  data-dalt="0"  title="Right (east)">▶</button>
+            <div></div>
+            <button class="hz-dpad" data-daz="0"  data-dalt="-1" title="Down">▼</button>
+            <div></div>
+          </div>
+          <div class="row" style="gap:6px;margin-bottom:6px">
+            <button id="hz-manual-grab">📷 Grab frame</button>
+            <button id="hz-manual-live" title="Keep pulling frames continuously, so the picture updates while you pan, instead of one shot per nudge">▶ Live feed</button>
+            <span id="hz-manual-status" class="muted" style="font-size:12px;align-self:center"></span>
+          </div>
+          <div id="hz-manual-frame-wrap" hidden style="position:relative;cursor:crosshair;overflow:hidden;max-width:100%">
+            <div id="hz-manual-rotate-box" style="position:absolute;top:0;left:0;transform-origin:top left">
+              <img id="hz-manual-img" alt="manual horizon frame" style="display:block">
+              <canvas id="hz-manual-dots" style="position:absolute;top:0;left:0;pointer-events:none"></canvas>
+            </div>
+            <div id="hz-overlay-dpad" style="position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center">
+              <div style="display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:2px;pointer-events:all;opacity:0.82">
+                <div></div>
+                <button class="hz-dpad hz-ov" data-daz="0"  data-dalt="1"  title="Up (higher altitude)">▲</button>
+                <div></div>
+                <button class="hz-dpad hz-ov" data-daz="-1" data-dalt="0"  title="West (lower azimuth)">◀</button>
+                <div style="display:flex;align-items:center;justify-content:center;font-size:9px;color:#ccc;text-shadow:0 1px 2px #000">aim</div>
+                <button class="hz-dpad hz-ov" data-daz="1"  data-dalt="0"  title="East (higher azimuth)">▶</button>
+                <div></div>
+                <button class="hz-dpad hz-ov" data-daz="0"  data-dalt="-1" title="Down (lower altitude)">▼</button>
+                <div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h3>Photograph it (auto)</h3>
+        <p class="muted">Slews around the horizon (skips anywhere near the Sun), takes one short frame per stop. Then click the skyline in each frame. Use daylight or dusk; clouds are fine.</p>
+        <div class="row">
+          <label class="muted">Every <input id="hz-step" type="number" value="30" min="10" max="90" style="width:54px">&deg;</label>
+          <label class="muted">at altitude <input id="hz-alt" type="number" value="8" min="3" max="30" style="width:54px">&deg;</label>
+          <label class="muted">exposure <input id="hz-exp" type="number" value="0.05" step="0.01" min="0.0001" style="width:64px"> s</label>
+          <label class="muted" id="hz-cam-label" hidden>Camera
+            <select id="hz-camera">
+              <option value="telephoto">Telephoto</option>
+              <option value="wide">Wide angle</option>
+            </select>
+          </label>
+          <button id="hz-scan">Start scan</button> <button id="hz-stopscan">Stop</button>
+        </div>
+        <div class="muted" id="hz-status"></div>
+        <div id="hz-thumbs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ LIBRARY TAB ═══ -->
+  <div class="tab-panel" id="tab-library" hidden>
+    <div class="tab-col tab-col-wide">
+      <!-- Library browser: every frame, stack and calibration frame on disk -->
+      <div class="card" id="browse-card">
+        <h2>Browse <small>every exposure, stack and calibration frame on disk</small></h2>
+        <div class="row" style="margin-top:0">
+          <label class="mini" title="Calibration frames are shown first. Lights and stacks are one click away.">show <select id="br-kind"><option value="cal">Calibration: flats, darks, bias</option><option value="stacks">Stacks</option><option value="lights">Lights (one target at a time)</option><option value="all">Everything</option></select></label>
+          <label class="mini"><select id="br-group"></select></label>
+          <label class="mini">night <select id="br-night"></select></label>
+          <button id="br-refresh">Refresh</button>
+          <button id="br-restack" hidden title="Stack this target's saved lights again with the current stacker (darks, flats, banding fix). Saves a new stack; nothing is deleted.">Re-stack…</button>
+          <span id="br-pl" hidden>
+            <button id="br-pl-go" title="For the Sun, Moon and planets: keep the sharpest frames, line them up, add them and sharpen. Saves a new picture; nothing is deleted.">Moon/planet stack…</button>
+            <label>best <select id="br-pl-keep"><option value="10">10%</option><option value="20">20%</option><option value="30" selected>30%</option><option value="50">50%</option><option value="100">all</option></select></label>
+            <label>sharpen <select id="br-pl-sharp"><option value="0">Off</option><option value="1">Low</option><option value="2" selected>Medium</option><option value="3">High</option></select></label>
+          </span>
+          <span id="br-sum" class="muted"></span>
+        </div>
+        <div class="row">
+          <button id="br-all" title="Looks through every target folder and re-stacks the ones that have no stack of their main exposure yet. Targets that already have one are skipped. Nothing is deleted.">Build missing stacks</button>
+          <button id="br-all-stop" hidden title="Finishes the target it is on, then stops. Stacks already saved are kept.">Stop</button>
+          <span id="br-all-sum" class="muted"></span>
+        </div>
+        <details id="br-folders"><summary class="muted" style="cursor:pointer;font-size:12px">Target folders (delete)</summary>
+          <div id="br-del-msg" class="muted"></div>
+          <div id="br-folder-list" style="max-height:320px;overflow:auto"></div>
+        </details>
+        <div id="br-grid"></div>
+        <button id="br-more" hidden>Show more</button>
+      </div>
+      <!-- Frames: quality rating of each light frame, reject and restore -->
+      <div class="card" id="frames-card">
+        <h2>Frames <small>rated against the night's other frames</small></h2>
+        <div class="row" style="margin-top:0">
+          <label class="mini">target <select id="fr-target"></select></label>
+          <label class="mini" title="Frames rated this or worse are moved into the target's 'rejected' folder as they arrive. Nothing is deleted; Restore moves a frame back.">auto-reject
+            <select id="fr-auto"><option value="0">off</option><option value="1">1 star</option><option value="2">2 stars or worse</option></select></label>
+          <button id="fr-refresh">Refresh</button>
+          <button id="fr-measure" title="Rate FITS files saved before frame rating existed">Measure existing</button>
+        </div>
+        <div id="fr-alarm" class="alarm" hidden></div>
+        <div id="fr-sum" class="muted"></div>
+        <details id="fr-more"><summary class="muted" style="cursor:pointer;font-size:12px">Show every frame of this target</summary><div id="fr-body"></div></details>
+      </div>
+      <!-- Session log: nights, targets, exposure totals and events -->
+      <div class="card" id="log-card">
+        <h2>Session log <small>rebuilt from your saved frames</small></h2>
+        <div class="row" style="margin-top:0"><label class="mini">night <select id="log-night"></select></label><button id="log-refresh">Refresh</button></div>
+        <div id="log-body" class="muted">Loading...</div>
+        <h2 style="margin-top:12px">Integration per target <small>all nights</small></h2>
+        <div id="log-totals"></div>
+      </div>
+    </div>
+    <div class="split split-v" title="Drag to resize. Double-click to reset."></div>
+    <div class="tab-col tab-col-narrow">
+      <!-- Calibration: darks, bias and flats, and which of your lights have matches -->
+      <div class="card" id="calib-card">
+        <h2>Calibration <small>shared library</small></h2>
+        <div id="calib-off" class="muted">Connect to the telescope to shoot calibration frames. The library below always shows what is on disk.</div>
+        <div id="calib-body" hidden>
+          <div class="cal-sec"><b>Darks</b> <span class="muted">Dark filter blocks the light. Match your lights' exposure and gain.</span>
+            <div class="row"><label class="mini">exp s <input id="c-dexp" type="number" value="10" min="0.1" step="0.1"></label>
+            <label class="mini">gain <input id="c-dgain" type="number" value="80" min="0" max="600"></label>
+            <label class="mini">frames <input id="c-dn" type="number" value="30" min="1" max="500"></label>
+            <button id="c-dcopy" title="Copy exposure and gain from the capture row">Use capture settings</button>
+            <button id="c-dgo">Shoot darks</button></div></div>
+          <div class="cal-sec"><b>Bias</b> <span class="muted">Shortest exposure, Dark filter, same gain as your lights.</span>
+            <div class="row"><label class="mini">gain <input id="c-bgain" type="number" value="80" min="0" max="600"></label>
+            <label class="mini">frames <input id="c-bn" type="number" value="50" min="1" max="500"></label>
+            <button id="c-bgo">Shoot bias</button></div></div>
+          <div class="cal-sec"><b>Flats</b> <span class="muted">Needs an even light (tablet or light panel) over the lens. The app finds an exposure that is about half bright.</span>
+            <div class="row"><label class="mini">filter <select id="c-ffilter"></select></label>
+            <label class="mini">gain <input id="c-fgain" type="number" value="80" min="0" max="600"></label>
+            <label class="mini">frames <input id="c-fn" type="number" value="30" min="1" max="500"></label></div>
+            <div class="row"><label><input id="c-fready" type="checkbox"> The light source is over the lens</label>
+            <button id="c-fgo">Shoot flats</button></div></div>
+          <div class="row"><span id="c-state" class="muted"></span><button id="c-stop" class="danger" hidden>Stop</button></div>
+        </div>
+        <h2 style="margin-top:12px">On file <small id="c-libnote"></small></h2>
+        <div id="cal-lib" class="muted">Loading...</div>
+      </div>
+      <!-- Playlist: the targets to photograph in order, and the Run / Stop buttons -->
+      <div class="card" id="queue-card">
+        <h2>Sequence playlist</h2>
+        <div class="row" style="margin:0 0 8px">
+          <button id="btn-run">Run queue</button>
+          <button id="btn-stop-run" class="danger" hidden>Stop queue</button>
+          <span id="run-state" class="muted"></span>
+        </div>
+        <ol id="queue"></ol>
+        <div class="muted" id="queue-empty">Empty. Add targets from the list or the sky map.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ ATLAS TAB ═══ -->
+  <div class="tab-panel" id="tab-atlas" hidden>
+    <div class="tab-col tab-col-full">
+      <!-- Sky Atlas: your stacks blended on one map, the mosaic planner and export -->
+      <div class="card" id="atlas-card">
+        <div class="row" style="margin:0 0 8px">
+          <h2 style="margin:0;flex:1">Sky atlas <small id="at-note">your own stacks, stitched into one sky map</small></h2>
+          <button id="at-add" title="Plate solve every saved stack that is not in the atlas yet and blend it in. Needs ASTAP. Each solve takes up to a minute.">Add new stacks</button>
+          <button id="at-fit" title="Zoom to everything you have shot">Fit my data</button>
+          <button id="at-reload" title="If part of the map is blank, ask for all the pieces again">Reload</button>
+          <button id="at-sel" title="Drag a box on the map, then save that part of the sky as a JPEG, PNG or FITS file at full resolution">Select &amp; export</button>
+          <label class="muted" title="Brightness of the atlas picture. Display only."><input id="at-gain" type="range" min="-10" max="10" step="1" value="0" style="width:110px;vertical-align:middle"> brightness</label>
+          <label class="muted" title="Draw the outline of each stack on the map."><input id="at-outline" type="checkbox" checked> Outlines</label>
+          <label class="muted" title="Draw every target in the Observe tab playlist as a panel box, numbered in shooting order."><input id="at-queue" type="checkbox" checked> Playlist</label>
+          <button id="at-undo" title="Put the last dragged panel(s) back where they were before the drag" disabled>Undo move</button>
+        </div>
+        <div id="at-job" class="muted at-job" hidden></div>
+        <div id="at-exp" class="row mo-row" hidden style="margin:0 0 6px">
+          <span id="at-exp-info" class="muted">Drag a box on the map.</span>
+          <label class="mini">save as <select id="at-exp-fmt"><option value="jpeg">JPEG</option><option value="png">PNG</option><option value="fits">FITS (3 colour planes, with sky coordinates)</option></select></label>
+          <button id="at-exp-go" disabled>Export</button>
+          <button id="at-exp-cancel">Cancel</button>
+          <span id="at-exp-msg" class="muted"></span>
+        </div>
+        <details id="mo-box" class="mo-box">
+          <summary><b>Mosaic planner</b> <span id="mo-sum" class="muted">split a big target into overlapping panels and queue them</span></summary>
+          <div class="row mo-row">
+            <label class="mini">target <input id="mo-name" list="mo-objs" placeholder="M31, or any name" style="width:140px"></label>
+            <datalist id="mo-objs"></datalist>
+            <label class="mini">RA° <input id="mo-ra" type="number" step="0.001" min="0" max="360" style="width:86px"></label>
+            <label class="mini">Dec° <input id="mo-dec" type="number" step="0.001" min="-90" max="90" style="width:80px"></label>
+            <label class="mini" title="East-west size of the area to cover, in degrees">width° <input id="mo-w" type="number" step="0.1" min="0.1" value="3" style="width:64px"></label>
+            <label class="mini" title="North-south size of the area to cover, in degrees">height° <input id="mo-h" type="number" step="0.1" min="0.1" value="4" style="width:64px"></label>
+            <label class="mini" title="How much neighbouring panels share. 40 percent keeps gradients out of the stitch.">overlap % <input id="mo-ov" type="number" step="1" min="5" max="60" value="40" style="width:56px"></label>
+          </div>
+          <div class="row mo-row">
+            <label class="mini">frames/panel <input id="mo-fr" type="number" min="1" max="9999" value="30" style="width:64px"></label>
+            <label class="mini">exp s <input id="mo-exp" type="number" min="1" max="60" value="10" style="width:56px"></label>
+            <label class="mini">gain <input id="mo-gain" type="number" min="0" max="600" value="80" style="width:60px"></label>
+            <label class="mini">filter <select id="mo-filt"></select></label>
+            <button id="mo-centre" title="Use the middle of the map as the centre">Map centre</button>
+            <button id="mo-pick" title="Then click the map where the mosaic should be centred">Pick on map</button>
+            <button id="mo-pick-area" title="Then drag a box on the map around the area to cover">Drag area</button>
+            <button id="mo-preview">Preview</button>
+            <button id="mo-add" title="Add every panel to the end of the Observe tab playlist">Add to playlist</button>
+            <button id="mo-replace" title="Empty the playlist first, then add the panels">Replace playlist</button>
+            <button id="mo-clear">Clear</button>
+          </div>
+          <div class="row mo-row">
+            <label class="mini" title="Ignore the width and height. Start with one panel at the centre and keep adding panels in rings around it."><input id="mo-auto" type="checkbox"> <b>Auto</b>: grow outward from the centre</label>
+            <label class="mini" title="A time budget. The number of panels is however many fit, counting exposure, downloads and about 75 s per panel for the slew and plate solve.">for hours <input id="mo-hrs" type="number" step="0.5" min="0.5" value="6" style="width:56px"></label>
+            <label class="mini" title="Or give a number of panels instead (leave the hours box empty)">or panels <input id="mo-np" type="number" min="1" max="60" style="width:56px"></label>
+          </div>
+          <div class="row mo-row">
+            <label class="mini" title="Pick two spots on the map and shoot a line of panels between them"><input id="mo-strip" type="checkbox"> <b>Strip</b>: a line between two points</label>
+            <label class="mini">start RA° <input id="mo-ra1" type="number" step="0.001" style="width:80px"></label>
+            <label class="mini">Dec° <input id="mo-dec1" type="number" step="0.001" style="width:72px"></label>
+            <button id="mo-pick1" title="Then click the map for the start of the line">Pick start</button>
+            <label class="mini">end RA° <input id="mo-ra2" type="number" step="0.001" style="width:80px"></label>
+            <label class="mini">Dec° <input id="mo-dec2" type="number" step="0.001" style="width:72px"></label>
+            <button id="mo-pick2" title="Then click the map for the end of the line">Pick end</button>
+            <label class="mini" title="1 is a single row of panels along the line; 2 or 3 make a wider band centred on it">panels across <select id="mo-sw"><option>1</option><option>2</option><option>3</option></select></label>
+          </div>
+          <div id="mo-msg" class="muted" style="font-size:12px"></div>
+        </details>
+        <div id="at-map"></div>
+        <div class="row" style="margin:6px 0 0"><span id="at-pos" class="muted" style="flex:1">Move the pointer over the map for RA / Dec.</span><span id="at-count" class="muted"></span></div>
+        <details id="at-log" class="at-log"><summary><b>Stacks in the atlas</b> <span class="muted">list of what is blended in</span></summary><div id="at-list" class="muted" style="font-size:12px;margin-top:6px"></div></details>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ WEATHER TAB ═══ -->
+  <div class="tab-panel" id="tab-weather" hidden>
+    <div class="tab-col tab-col-full">
+      <!-- Weather: current conditions and the hourly imaging outlook -->
+      <div class="card" id="weather-card">
+        <h2>Weather <small id="wx-src"></small></h2>
+        <div id="weather"></div>
+        <canvas id="wx-chart" width="300" height="150" hidden></canvas>
+        <div id="wx-hours" class="muted" style="font-size:12px"></div>
+      </div>
+      <!-- Cloud map: satellite and forecast clouds around the site -->
+      <div class="card" id="cloud-card">
+        <div class="row" style="margin:0 0 8px">
+          <h2 style="margin:0;flex:1">Cloud map <small id="cm-note"></small></h2>
+          <label class="muted" title="NASA GOES-East infrared satellite. Shows clouds day and night."><input id="cm-sat" type="checkbox" checked> Live satellite (infrared)</label>
+          <label class="muted" title="Hourly cloud cover forecast on a grid around you (Open-Meteo)."><input id="cm-fc" type="checkbox" checked> Forecast cloud cover</label>
+          <button id="cm-center">Center on me</button>
+        </div>
+        <div class="row" id="cm-fc-row" style="margin:0 0 8px">
+          <button id="cm-play" title="Play the forecast hour by hour">▶ Play</button>
+          <input id="cm-slider" type="range" min="0" max="47" step="1" value="0" style="flex:1">
+          <b id="cm-time" style="min-width:150px;text-align:right">now</b>
+        </div>
+        <div id="cm-map"></div>
+        <div class="muted" id="cm-legend" style="font-size:12px;margin-top:6px">Satellite: white = cloud (infrared works at night). Forecast squares: the whiter, the cloudier. Hover a square for the percentage.</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="hz-painter" hidden>
+  <div class="hz-box" style="width:96vw">
+    <div class="row" style="margin:0 0 6px;gap:6px;align-items:center;flex-wrap:wrap">
+      <b style="flex:1">Paint the obstructions</b>
+      <button id="hzp-paint" class="on">Paint</button><button id="hzp-erase">Erase</button>
+      <label class="muted mini">Brush <input id="hzp-size" type="range" min="6" max="160" value="40" style="width:110px"></label>
+      <button id="hzp-out">Zoom out</button><button id="hzp-in">Zoom in</button>
+      <button id="hzp-clear">Clear painting</button>
+      <button id="hzp-save" title="Turns the painted areas into your horizon line (the highest painted point in each direction)">Save as my horizon</button>
+      <button id="hzp-close">Close</button>
+    </div>
+    <div class="muted mini" id="hzp-msg">Flat view of the whole sky from the horizon scan: north at the left edge, east a quarter in, south in the middle, west three quarters in. Paint everything that blocks the sky. Only the top edge of what you paint matters.</div>
+    <div id="hzp-wrap"><div id="hzp-stage"><img id="hzp-img" alt="stitched horizon"><canvas id="hzp-grid"></canvas><canvas id="hzp-mask"></canvas></div></div>
+  </div>
+</div>
+
+<div id="hz-viewer" hidden>
+  <div class="hz-box">
+    <div class="row" style="margin:0 0 6px"><b id="hz-vt" style="flex:1"></b><button id="hz-vclose">Close</button></div>
+    <div class="muted" id="hz-vh">Click along the skyline: the line where trees or buildings meet the sky. Click the very top edge of the obstruction.</div>
+    <div class="hz-img"><img id="hz-vimg" alt="horizon frame"><div id="hz-vline"></div></div>
+  </div>
+</div>
+
+<div id="viewer" hidden>
+  <div id="viewer-bar">
+    <button id="v-in">+</button><button id="v-out">−</button><button id="v-fit">Fit</button><button id="v-100">100%</button>
+    <button id="v-refresh">Refresh</button>
+    <button id="v-prev" hidden>&lt; Prev</button><button id="v-next" hidden>Next &gt;</button><span id="v-info" class="muted"></span><span id="v-cap" class="muted"></span>
+    <button id="v-close" style="margin-left:auto">Close (Esc)</button>
+  </div>
+  <div id="viewer-stage"><img id="viewer-img" alt="latest frame" draggable="false"><div id="viewer-msg" class="muted"></div></div>
+</div>
+
+<div id="solar-dialog" hidden>
+  <div class="dialog">
+    <h3>Solar filter check</h3>
+    <p>This target is near the Sun. Never point the Seestar at the Sun without the solar filter installed.</p>
+    <div class="row">
+      <button id="solar-yes" class="danger">Filter is installed, slew</button>
+      <button id="solar-no">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>window.L || document.write('<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>');</script>
+<script src="/lib/aladin.js" charset="utf-8"></script>
+<script>if (typeof A === "undefined") document.write('<script src="https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.js" charset="utf-8"><\/script>');</script>
+<script src="app.js"></script>
+</body>
+</html>

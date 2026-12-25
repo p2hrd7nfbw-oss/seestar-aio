@@ -1,0 +1,13 @@
+{
+  "mode": "simulator",
+  "alpaca_address": "",
+  "discovery_timeout_s": 12,
+  "latitude": 0.0,
+  "longitude": 0.0,
+  "mount_mode": "equatorial",
+  "min_altitude_deg": 20,
+  "capture_dir": "captures",
+  "port": 8765,
+  "astap_path": "",
+  "atlas_flatten": 3
+}

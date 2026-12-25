@@ -1,0 +1,7 @@
+# Windows needs CRLF line ends in batch files, also in the ZIP that GitHub offers. They are stored that way.
+*.bat -text
+*.vbs -text
+# Only for development, so not in that ZIP.
+/.github export-ignore
+/tests export-ignore
+/.gitattributes export-ignore

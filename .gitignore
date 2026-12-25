@@ -1,0 +1,20 @@
+# Private: keys, home location, scope and Wi-Fi details
+launcher_key.txt
+config.json
+config.json.tmp
+user_state.json
+*.pem
+# Images and map data
+captures/
+atlas/
+exports/
+hips_cache/
+playlist.json
+# Downloads, logs and build output
+*.apk
+*.bsp
+*.log
+__pycache__/
+.venv/
+downloads/
+launcher_start.log

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Seestar live view</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; color:#8b949e; font:13px system-ui, sans-serif; display:flex; flex-direction:column; }
+  #bar { display:flex; gap:10px; align-items:center; padding:6px 10px; background:#0d1117; border-bottom:1px solid #30363d; flex-wrap:wrap; }
+  #bar select, #bar input, #bar button { background:#161b22; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:4px 8px; font:inherit; }
+  #bar button { cursor:pointer; } #bar input { width:64px; }
+  #stage { flex:1; min-height:0; position:relative; display:flex; align-items:center; justify-content:center; }
+  img { max-width:100%; max-height:100%; object-fit:contain; display:none; }
+  #msg { position:absolute; top:50%; left:0; right:0; text-align:center; transform:translateY(-50%); padding:0 24px; }
+  #hud { position:absolute; left:8px; bottom:6px; font-size:12px; text-shadow:0 0 3px #000; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <label>Exposure <select id="exp"><option>0.1</option><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>5</option></select> s</label>
+  <label>Gain <input id="gain" type="number" value="80" min="0" max="600"></label>
+  <button id="go">Start</button>
+  <span id="info">Short exposures one after another. Not video: about one frame per exposure plus readout. Nothing is saved.</span>
+</div>
+<div id="stage"><img id="img" alt="live view"><div id="msg">Press Start.</div><div id="hud"></div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+let running = false, seq = -1, shown = 0;
+const post = (u, b) => fetch(u, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b || {}) }).then((r) => r.json());
+async function start() {
+  const j = await post("/api/live/start", { exposure_s: +$("exp").value, gain: +$("gain").value });
+  if (!j.ok) { $("msg").textContent = j.error; $("msg").hidden = false; }
+}
+$("go").onclick = async () => { if (running) await post("/api/live/stop"); else await start(); };
+$("exp").onchange = () => { if (running) start(); };
+$("gain").onchange = () => { if (running) start(); };
+async function poll() {
+  try {
+    const st = await (await fetch("/api/live/state")).json();
+    running = st.running; $("go").textContent = running ? "Stop" : "Start";
+    if (st.error) { $("msg").textContent = "Live view stopped: " + st.error; $("msg").hidden = false; }
+    if (st.seq !== seq && st.seq > 0) {
+      seq = st.seq;
+      const r = await fetch("/api/live.png?t=" + Date.now(), { cache: "no-store" });
+      if (r.ok) { const u = URL.createObjectURL(await r.blob()), old = $("img").src; $("img").src = u; if (old.startsWith("blob:")) URL.revokeObjectURL(old); $("img").style.display = "block"; $("msg").hidden = true; }
+    }
+    const tm = st.timing;
+    const tmTxt = tm ? `  ·  start ${tm.put_s}s, wait ${tm.wait_s}s (${tm.poll_n} polls), fetch ${tm.image_s}s, render ${tm.render_s}s = ${tm.total_s}s/frame  ·  full frame` : "";
+    $("hud").textContent = (running ? `${st.exposure_s} s exposures` + (st.fps ? `  ·  ${st.fps} frames/s` : "") + `  ·  frame ${st.frames}` : (st.seq > 0 ? "stopped (last frame shown)" : "")) + tmTxt;
+      } catch (e) { $("msg").textContent = "Lost connection to the app."; $("msg").hidden = false; }
+  setTimeout(poll, 400);
+}
+window.addEventListener("pagehide", () => navigator.sendBeacon("/api/live/stop"));  // closing the window ends the live loop
+poll();  // wait for you to press Start, rather than exposing the moment this window opens
+</script>
+</body>
+</html>

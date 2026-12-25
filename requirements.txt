@@ -1,0 +1,7 @@
+flask
+numpy
+skyfield
+alpyca
+astropy
+opencv-python-headless
+pywebview

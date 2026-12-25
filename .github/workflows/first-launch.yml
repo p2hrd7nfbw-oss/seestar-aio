@@ -1,0 +1,46 @@
+name: First launch on Windows
+# Sets the app up on a clean Windows PC, the way someone who just downloaded it would, and checks that it answers.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run setup.bat
+        shell: cmd
+        run: setup.bat --defaults
+      - name: Tests
+        shell: cmd
+        run: .venv\Scripts\python.exe -m unittest discover tests -v
+      - name: Open the app with start.bat and wait for it to answer
+        shell: pwsh
+        run: |
+          Start-Process cmd -ArgumentList '/c start.bat > app.log 2>&1'
+          for ($i = 0; $i -lt 60; $i++) {
+            try {
+              $s = Invoke-RestMethod http://127.0.0.1:8765/api/config -TimeoutSec 5
+              "The app answers in $($s.mode) mode; planet positions: $($s.have_skyfield)"
+              exit 0
+            } catch { Start-Sleep 2 }
+          }
+          Get-Content app.log
+          exit 1
+      - name: Start the Claude launcher the hidden way and ask it for the app's status
+        shell: pwsh
+        run: |
+          wscript.exe "$PWD\mcp-bridge\launcher-hidden.vbs"
+          for ($i = 0; $i -lt 15; $i++) {
+            Start-Sleep 2
+            try {
+              $s = Invoke-RestMethod http://127.0.0.1:8766/status -Headers @{ 'X-Key' = (Get-Content launcher_key.txt) } -TimeoutSec 5
+              if ($s.app_running) { "The launcher answers and sees the app"; exit 0 }
+            } catch { }
+          }
+          Get-Content launcher_start.log
+          exit 1

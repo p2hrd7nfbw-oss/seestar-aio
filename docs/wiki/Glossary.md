@@ -1,0 +1,23 @@
+# Glossary
+
+- **Alpaca**: a standard way for astronomy programs to control telescopes over a network. The Seestar has it built in.
+- **Alt-az**: the scope stands level and turns left-right and up-down. Compare *equatorial*.
+- **Altitude**: height above the horizon in degrees. 0 is the horizon, 90 is straight up.
+- **Arcminute**: 1/60 of a degree. The full Moon is about 30 wide.
+- **ASTAP**: a free program that works out where a picture points from its stars.
+- **Azimuth**: compass direction in degrees. 0 is north, 90 is east.
+- **Dec (declination)**: how far north or south something is on the sky, like latitude.
+- **Dual-band (LP) filter**: passes the light of glowing gas and blocks much of the light of street lamps.
+- **Equatorial**: the scope is tilted on a wedge to follow the sky with one turning movement, so the picture does not slowly rotate.
+- **FITS**: the file format astronomers use. It keeps all the data.
+- **Gain**: how much the camera amplifies the signal.
+- **HFR**: the size of the stars in pixels. Lower is sharper.
+- **Integration**: the total exposure time of all frames together.
+- **Light**: a normal picture of the sky, as opposed to a dark, flat or bias.
+- **Magnitude (mag)**: brightness. Lower is brighter.
+- **Mosaic**: a picture made of several overlapping ones.
+- **Plate solving**: matching the stars in a picture to a catalogue to find out exactly where the scope points.
+- **RA (right ascension)**: how far around the sky something is, like longitude. Measured in hours.
+- **Slew**: to move the telescope to a target.
+- **Stack**: many frames lined up and combined into one cleaner picture.
+- **Station mode**: the Seestar joins your home Wi-Fi instead of making its own.
