@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>All-in-One Seestar</title>
+<meta name="claude:search" content="Promotional web page for All-in-One Seestar, a free Windows app that runs a ZWO Seestar S50 Pro telescope from a PC. Visitors see what it does, look at screenshots and sky pictures, and follow the install steps to the GitHub download. Black page led by a large photo of the Orion Nebula. Also a landing page, product page or app website.">
+<meta name="description" content="A free Windows app that runs your ZWO Seestar S50 Pro from your PC: plan, shoot, stack and map the sky.">
+<link rel="canonical" href="https://p2hrd7nfbw-oss.github.io/seestar-aio/">
+<meta property="og:title" content="All-in-One Seestar">
+<meta property="og:description" content="Run your ZWO Seestar S50 Pro from your Windows PC. Free and open source.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://p2hrd7nfbw-oss.github.io/seestar-aio/">
+<meta property="og:image" content="https://p2hrd7nfbw-oss.github.io/seestar-aio/img/orion.jpg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#000;--ink:#f4eff2;--dim:#b9adb4;--wine:#4a1030;--rose:#ff9dbb;--blue:#a9cbff;--line:#3a2a33;--pad:max(5vw,16px)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(38px,5.4vw,64px);font-weight:700;letter-spacing:-.02em}
+h2{font-size:clamp(30px,3.8vw,46px);font-weight:700;letter-spacing:-.015em}
+h3{font-size:20px;font-weight:600;line-height:1.25}
+p{margin:0;max-width:62ch}
+a{color:var(--blue);text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:4px}
+img{display:block;max-width:100%;height:auto}
+section,nav,footer{padding-inline:max(var(--pad),calc((100vw - 1240px)/2))}
+section{padding-block:clamp(56px,7vw,104px)}
+figure{margin:0}
+figcaption{color:var(--dim);font-size:14px;margin-top:10px}
+.shot{border-radius:10px;width:100%}
+.lead{font-size:clamp(18px,1.6vw,20px);color:var(--dim)}
+
+nav{display:flex;align-items:center;gap:4px 28px;position:relative;z-index:2;padding-block:14px}
+nav b{font:700 18px "Red Hat Display",system-ui,sans-serif;margin-right:auto}
+nav a{color:var(--ink);text-decoration:none;font-size:16px;min-height:44px;display:flex;align-items:center}
+nav a:hover{text-decoration:underline}
+
+#top{position:relative;padding-block:clamp(40px,7vw,96px) clamp(56px,8vw,120px);margin-top:-72px;padding-top:calc(72px + clamp(40px,7vw,96px));min-height:min(820px,100vh);display:flex;align-items:center}
+#top div{position:relative;max-width:560px;display:grid;gap:22px}
+#top img{position:absolute;right:max(0px,calc((100vw - 1500px)/2));top:0;height:100%;width:62%;object-fit:cover;object-position:46% 60%;-webkit-mask:linear-gradient(90deg,transparent,#000 38%),linear-gradient(#000 78%,transparent);mask:linear-gradient(90deg,transparent,#000 38%),linear-gradient(#000 78%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
+.go{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}
+.btn{display:inline-flex;align-items:center;min-height:52px;padding:0 26px;border-radius:26px;background:var(--blue);color:#0a1020;font-weight:600;text-decoration:none}
+.btn:hover{background:#cbdfff}
+.small{font-size:15px;color:var(--dim)}
+
+.head{display:grid;gap:16px;margin-bottom:clamp(28px,4vw,48px)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 40px;margin-top:clamp(28px,4vw,48px)}
+.three div,.list div{display:grid;gap:8px;align-content:start}
+.three p,.list p{color:var(--dim)}
+
+#shoot{background:var(--wine)}
+#shoot p,#shoot figcaption{color:#e6cdd8}
+.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:clamp(32px,6vw,96px);align-items:center}
+ol{list-style:none;margin:clamp(24px,3vw,40px) 0 0;padding:0;display:grid;gap:22px}
+ol li{display:grid;gap:4px;padding-top:20px;border-top:1px solid #7d3b5a}
+
+#map{padding-bottom:0}
+.strip{margin-inline:calc(50% - 50vw);position:relative}
+.strip img{width:100%;min-height:300px;object-fit:cover}
+.strip figcaption{padding-inline:max(var(--pad),calc((100vw - 1240px)/2))}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(28px,5vw,72px);align-items:center;padding-block:clamp(40px,6vw,88px)}
+.two>div{display:grid;gap:22px}
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 64px}
+.list div{padding-block:24px;border-top:1px solid var(--line)}
+
+#get{background:var(--rose);color:#23030f}
+#get p{color:#4b1428}
+#get a:not(.btn){color:#23030f}
+#get .btn{background:#23030f;color:#fff}#get .btn:hover{background:#4b1428}
+#get a:focus-visible{outline-color:#23030f}
+#get ol{grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;margin-bottom:40px}
+#get li{border-top:2px solid #23030f}
+.need{margin-top:40px;font-size:16px}
+footer{padding-block:40px;display:flex;flex-wrap:wrap;gap:16px 40px;justify-content:space-between;color:var(--dim);font-size:15px}
+footer div{display:flex;flex-wrap:wrap;gap:4px 24px}
+footer div a{min-height:44px;display:flex;align-items:center}
+
+@media(max-width:760px){
+ nav a:not(.keep){display:none}
+ #top{display:block;min-height:0;padding-top:min(88vw,460px)}
+ #top img{width:100%;height:min(112vw,580px);right:0;-webkit-mask:linear-gradient(#000 62%,transparent);mask:linear-gradient(#000 62%,transparent)}
+ .three,.side,.two,.list,#get ol{grid-template-columns:minmax(0,1fr)}
+ #get ol{gap:24px}
+ .side figure{max-width:360px}
+ .pan{overflow-x:auto;margin-inline:calc(var(--pad)*-1);padding-inline:var(--pad)}.pan img{width:820px;max-width:none}
+ .wide{overflow-x:auto}.wide img{width:820px;max-width:none}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav aria-label="Main"><b>All-in-One Seestar</b><a href="#plan">Plan</a><a href="#shoot">Shoot</a><a href="#map">Map</a><a class="keep" href="#get">Install</a></nav>
+
+<main>
+<section id="top">
+ <img src="img/orion.jpg" width="660" height="735" alt="The Orion Nebula glowing pink and white, with the blue Running Man Nebula above it">
+ <div>
+  <h1>Run your Seestar from your PC</h1>
+  <p class="lead">Find a target, shoot it, stack it as the frames arrive, and stitch your own pictures into a map of the sky. One free Windows app for the ZWO Seestar S50 Pro.</p>
+  <p class="go"><a class="btn" href="https://github.com/p2hrd7nfbw-oss/seestar-aio">Get it on GitHub</a><a href="#get">How to install</a></p>
+  <p class="small">Orion, shot with a Seestar and exported from the app.</p>
+ </div>
+</section>
+
+<section id="plan">
+ <div class="head"><h2>See what’s up tonight, from where you stand</h2>
+ <p class="lead">The app knows about 3,900 galaxies, nebulae and clusters. It works out where each one is in your sky and puts the best at the top of the list.</p></div>
+ <figure><div class="pan"><img class="shot" src="img/sky-view.png" width="2168" height="778" alt="The sky view as a panorama from north round to north, with stars, galaxies, nebulae, the Moon and the telescope’s position marked"></div>
+ <figcaption>The sky view, set to Greenwich, with a five-target playlist marked.</figcaption></figure>
+ <div class="three">
+  <div><h3>Look ahead</h3><p>Drag the time slider up to 18 hours forward to see what rises and what sets. This view needs no internet.</p></div>
+  <div><h3>Your trees count too</h3><p>Trace your skyline by hand, or let the scope photograph it. Targets behind a roof or a tree are greyed out.</p></div>
+  <div><h3>Clouds and wind</h3><p>A forecast cloud map covers the world for the next two days. In the United States you also get an hourly good, fair or poor.</p></div>
+ </div>
+</section>
+
+<section id="shoot">
+ <div class="side">
+  <div><h2>Line up the night, then go to bed</h2>
+  <ol>
+   <li><h3>Build a playlist</h3><p>Give each target its own frames, exposure, gain and filter.</p></li>
+   <li><h3>It points and centres</h3><p>After each move the app checks the stars to see where the scope really points, and corrects it.</p></li>
+   <li><h3>It rates every frame</h3><p>One to five stars, with the reason: cloud, dew, soft focus or trailing. Weak frames can be set aside, and nothing is deleted.</p></li>
+   <li><h3>You wake up to a log</h3><p>See what was shot, what was skipped and why. One button then stacks every target that has no stack yet.</p></li>
+  </ol></div>
+  <figure><img class="shot" src="img/playlist.png" width="640" height="1136" loading="lazy" alt="The playlist with M31, the Pleiades, the Orion Nebula and the Jellyfish Nebula, each with its own frames, exposure, gain and filter"><figcaption>A playlist ready to run.</figcaption></figure>
+ </div>
+</section>
+
+<section id="map">
+ <div class="head"><h2>Build a sky map out of your own pictures</h2>
+ <p class="lead">The Atlas puts each stack you save in its true place and blends the edges. It grows every clear night, and you can export any part of it.</p></div>
+ <figure class="strip"><div class="wide"><img src="img/jellyfish-strip.jpg" width="1800" height="750" loading="lazy" alt="A wide field of thousands of stars, with the arc of the Jellyfish Nebula in the middle and the cluster M35 at the top right"></div><figcaption>Six panels in one strip: the Jellyfish Nebula in the middle, the cluster M35 at the top right.</figcaption></figure>
+ <div class="two">
+  <figure><img class="shot" src="img/mosaic-planner.png" width="1600" height="850" loading="lazy" alt="The mosaic planner showing 15 numbered, overlapping panels over the Andromeda Galaxy"><figcaption>Fifteen overlapping panels planned for the Andromeda Galaxy.</figcaption></figure>
+  <div><h3>Too big for one frame?</h3><p>Type a target and the mosaic planner lays out the panels, numbers them and adds them to your playlist.</p><p>Or give it a number of hours, and it grows the mosaic outward from the centre until the time is used up.</p></div>
+ </div>
+</section>
+
+<section id="more" style="padding-top:0">
+ <div class="head"><h2>Also in the box</h2></div>
+ <div class="list">
+  <div><h3>Live stacking</h3><p>Watch the noise drop while you shoot. Satellite and plane trails are left out, and you can adjust sky glow, colour and stretch on screen.</p></div>
+  <div><h3>Autofocus</h3><p>It steps through the focus range, measures the stars at each stop and settles on the sharpest.</p></div>
+  <div><h3>Moon, planets and Sun</h3><p>Shoot hundreds of short frames and stack only the sharpest. The Sun needs the solar filter.</p></div>
+  <div><h3>Darks, flats and bias</h3><p>Shoot them once. The app matches them to your pictures by itself.</p></div>
+  <div><h3>Your files stay yours</h3><p>Every frame is saved on your PC as standard FITS, ready for programs such as Siril and PixInsight.</p></div>
+  <div><h3>Ask Claude to help</h3><p>An optional add-on lets Claude Desktop read the night’s status, look at your frames and run the scope for you.</p></div>
+ </div>
+</section>
+
+<section id="get">
+ <h2>Try it tonight, even without a telescope</h2>
+ <p style="margin-top:16px">The built-in simulator lets you click through the app before you connect anything.</p>
+ <ol>
+  <li><h3>Download</h3><p>On the GitHub page press Code, then Download ZIP. Right-click the file and choose Extract All.</p></li>
+  <li><h3>Set up</h3><p>Double-click <b>setup.bat</b> and answer four questions. It installs everything the app needs.</p></li>
+  <li><h3>Open</h3><p>Double-click <b>start.bat</b>, then pick the simulator or your real telescope at the top.</p></li>
+ </ol>
+ <p class="go"><a class="btn" href="https://github.com/p2hrd7nfbw-oss/seestar-aio">Get it on GitHub</a><a href="https://github.com/p2hrd7nfbw-oss/seestar-aio/blob/main/docs/GUIDE.md">Read the guide</a></p>
+ <p class="need"><b>You need</b> a 64-bit Windows 10 or 11 PC. For the telescope, turn on Seestar Alpaca in the phone app’s advanced settings and put the scope on the same Wi-Fi as the PC. The app was built for the S50 Pro; other Seestar models are untested.</p>
+ <p class="need" style="margin-top:16px"><b>Never point the Seestar at the Sun without its solar filter.</b> The app asks before it points near the Sun, but it cannot see whether the filter is on.</p>
+</section>
+</main>
+
+<footer><p>Free and open source under the MIT license. A hobby project, not made or supported by ZWO.</p><div><a href="https://github.com/p2hrd7nfbw-oss/seestar-aio/releases">Releases</a><a href="https://github.com/p2hrd7nfbw-oss/seestar-aio/blob/main/CHANGELOG.md">What’s new</a><a href="https://github.com/p2hrd7nfbw-oss/seestar-aio/issues">Report a problem</a></div></footer>
+</body>
+</html>
