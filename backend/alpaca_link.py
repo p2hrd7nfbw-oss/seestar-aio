@@ -22,6 +22,12 @@ def discover(timeout=8):
     return search_ipv4(timeout=timeout)
 
 
+class Stopped(RuntimeError):
+    """Abort slew was pressed before this move was sent."""
+    def __init__(self):
+        super().__init__("Stopped before the scope moved")
+
+
 class AlpacaTelescope:
     """The real scope: talks to the Seestar over Alpaca (mount, cameras, focusers). It has the same methods as the simulator, so the rest of the app does not care which it is using."""
     kind = "alpaca"
@@ -37,6 +43,8 @@ class AlpacaTelescope:
         self.camera_error = None
         self._status_cache = (0.0, None)  # (time, result); several parts of our app poll status every second
         self._lock = DEVICE_LOCK  # shared with every Alpaca HTTP call this app makes, so we never pile two onto the scope at once
+        self._stops = 0                     # how many times Abort slew was pressed; a move begun before the last press is never sent
+        self._move_lock = threading.Lock()  # held while a move is sent, so a stop always reaches the scope after it
 
     def connect(self):
         """Find (or resolve) the scope, connect the mount, then the telephoto camera, the wide camera (3 tries, the scope can be slow after boot) and the focusers. Camera or focuser trouble is recorded but does not stop mount control."""
@@ -453,6 +461,7 @@ class AlpacaTelescope:
     def slew(self, ra, dec, name=None, solve=True):
         """Slew to (ra, dec) in degrees. If solve=True and ASTAP is configured,
         plate-solve after the slew and correct until centred (up to SOLVE_MAX_ATTEMPTS)."""
+        stops = self._stops
         if self.camera and self.camera.capturing:
             self.camera.stop_capture()
         self.target, self.target_pos = name, (ra, dec)
@@ -460,6 +469,8 @@ class AlpacaTelescope:
         # misleading "pointed below the horizon" error (0x4ff). That is transient: retry a few times, and if it still
         # refuses carry on, because the slew command below turns tracking on by itself.
         for attempt in range(4):
+            if self._stops != stops:
+                raise Stopped()
             try:
                 with self._lock:
                     self.tel.Tracking = True
@@ -468,8 +479,7 @@ class AlpacaTelescope:
                 log.warning("tracking on refused (try %d of 4): %s", attempt + 1, e)
                 if attempt < 3:
                     time.sleep(1.5)
-        with self._lock:
-            self.tel.SlewToCoordinatesAsync(ra / 15.0, dec)
+        self._send_slew(ra, dec, stops)
         # kick off the solve-and-center loop in a background thread so the HTTP call returns fast
         if solve and self._solver_enabled():
             # Cancel any previous solve thread still running (e.g. wide-camera 8s exposure)
@@ -479,9 +489,16 @@ class AlpacaTelescope:
             # mark the solve as running NOW, so a caller (the playlist) that checks right after slew() returns
             # can't see the previous, finished solve and start exposing before this one has even begun
             self._solve_status = {"running": True, "attempt": 0, "error": None, "offset_deg": None, "synced": False}
-            t = threading.Thread(target=self._solve_and_center, args=(ra, dec), daemon=True)
+            t = threading.Thread(target=self._solve_and_center, args=(ra, dec, stops), daemon=True)
             self._solve_thread = t
             t.start()
+
+    def _send_slew(self, ra, dec, stops):
+        """Send the slew itself, unless Abort slew was pressed since `stops` was read."""
+        with self._lock, self._move_lock:
+            if self._stops != stops:
+                raise Stopped()
+            self.tel.SlewToCoordinatesAsync(ra / 15.0, dec)
 
     def _solver_enabled(self):
         """True if a PlateSolver is configured and usable."""
@@ -502,8 +519,8 @@ class AlpacaTelescope:
                 self._ps = PlateSolver(astap_exe=exe) if exe else None
         return self._ps
 
-    def _solve_and_center(self, target_ra, target_dec):
-        """Background thread: wait for slew, solve, correct. Updates self._solve_status."""
+    def _solve_and_center(self, target_ra, target_dec, stops):
+        """Background thread: wait for slew, solve, correct. Updates self._solve_status. Gives up when Abort slew is pressed."""
         import tempfile
         self._solve_status = {"running": True, "attempt": 0, "error": None, "offset_deg": None, "synced": False}
         cmd_ra, cmd_dec = target_ra, target_dec   # what we last told the mount to slew to
@@ -512,8 +529,8 @@ class AlpacaTelescope:
                 self._solve_status["attempt"] = attempt
                 # wait for slew to finish (poll, max 120 s)
                 for _ in range(240):
-                    if not self._solve_status.get("running"):
-                        return   # superseded by a newer slew
+                    if self._stops != stops or not self._solve_status.get("running"):
+                        return   # stopped, or superseded by a newer slew
                     time.sleep(0.5)
                     with self._lock:
                         if not self.tel.Slewing:
@@ -521,7 +538,7 @@ class AlpacaTelescope:
                 # settle the mount
                 time.sleep(SOLVE_SETTLE_S)
                 # Check we haven't been superseded by a newer solve thread
-                if not self._solve_status.get("running"):
+                if self._stops != stops or not self._solve_status.get("running"):
                     return
                 if not (self.camera and self.tel):
                     break
@@ -553,6 +570,8 @@ class AlpacaTelescope:
                         os.remove(tmp_path)
                     except OSError:
                         pass
+                if self._stops != stops:
+                    return
                 # angular distance between solved centre and desired target
                 offset_deg = _angular_sep(solved_ra, solved_dec, target_ra, target_dec)
                 self._solve_status["offset_deg"] = round(offset_deg, 3)
@@ -573,13 +592,15 @@ class AlpacaTelescope:
                 # coordinates lands in the same wrong spot. Tell the mount where it REALLY is (sync to the
                 # plate-solved position), then slew to the target again. If the scope refuses sync, fall back
                 # to shifting the commanded position by the measured error.
-                cmd_ra, cmd_dec = self._sync_and_reslew(solved_ra, solved_dec, target_ra, target_dec, cmd_ra, cmd_dec)
+                cmd_ra, cmd_dec = self._sync_and_reslew(solved_ra, solved_dec, target_ra, target_dec, cmd_ra, cmd_dec, stops)
+        except Stopped:
+            pass
         except Exception as e:
             self._solve_status["error"] = str(e)
         finally:
             self._solve_status["running"] = False
 
-    def _sync_and_reslew(self, solved_ra, solved_dec, target_ra, target_dec, cmd_ra, cmd_dec):
+    def _sync_and_reslew(self, solved_ra, solved_dec, target_ra, target_dec, cmd_ra, cmd_dec, stops):
         """Fix the mount's pointing error after a plate solve, then slew to the target again.
         Returns the (ra, dec) in degrees that was commanded."""
         synced = False
@@ -599,8 +620,7 @@ class AlpacaTelescope:
             d_dec = target_dec - solved_dec
             new_ra = (cmd_ra + d_ra) % 360.0
             new_dec = max(-90.0, min(90.0, cmd_dec + d_dec))
-        with self._lock:
-            self.tel.SlewToCoordinatesAsync(new_ra / 15.0, new_dec)
+        self._send_slew(new_ra, new_dec, stops)
         return new_ra, new_dec
 
     def solve_status(self):
@@ -608,9 +628,17 @@ class AlpacaTelescope:
         return getattr(self, "_solve_status", None)
 
     def abort(self):
-        """Stop the current slew."""
-        with self._lock:
-            self.tel.AbortSlew()
+        """Stop the current slew, and the centring that would move the scope again. Does not wait for the device lock:
+        an image download can hold that for up to a minute. Raises if the scope could not be reached."""
+        self._stops += 1
+        if not self.tel:
+            raise RuntimeError("The telescope is not connected")
+        with self._move_lock:
+            try:
+                self.tel.AbortSlew()
+            except Exception as e:
+                log.warning("stop failed, trying once more: %s", e)
+                self.tel.AbortSlew()
 
     def set_filter(self, label):
         """Move the filter wheel to the named filter."""
