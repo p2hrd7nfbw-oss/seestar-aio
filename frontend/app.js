@@ -2318,26 +2318,52 @@ let _tt = null;
 // Reload the target list shortly after (waits for further changes first).
 function loadTargetsSoon() { clearTimeout(_tt); _tt = setTimeout(loadTargets, 400); }
 let hzAllScans = [];  // all scans, newest first
+let hzWhich = "";     // the chosen session: its id, "one:" plus a scan id for a single scan, or "" for the newest session
+// The scans of the chosen session, newest first.
+function hzChosen() {
+  const id = hzWhich || (hzAllScans[0] || {}).session;
+  return hzAllScans.filter((s) => (hzWhich.startsWith("one:") ? "one:" + s.scan === id : s.session === id));
+}
+// "Dec 13, 11:40 AM" from a scan's start time.
+const hzWhen = (s) => new Date(s.start * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+// Fill the session list: each session, and under it its separate scans if it has more than one.
+function hzFillSessions() {
+  const sel = $("hz-session"), ids = [...new Set(hzAllScans.map((s) => s.session))], n = (a) => a.reduce((t, s) => t + s.stops.length, 0);
+  const pics = (k) => `${k} picture${k === 1 ? "" : "s"}`, add = (box, v, t) => box.append(new Option(t, v));
+  sel.innerHTML = ""; sel.disabled = !ids.length;
+  if (!ids.length) add(sel, "", "no scans yet");
+  ids.forEach((id, i) => {
+    const mine = hzAllScans.filter((s) => s.session === id), first = mine[mine.length - 1];
+    if (mine.length === 1) return add(sel, i ? id : "", `${hzWhen(first)} (${pics(n(mine))})`);
+    const g = document.createElement("optgroup"); g.label = hzWhen(first); sel.append(g);
+    add(g, i ? id : "", `${hzWhen(first)}, all ${mine.length} scans (${pics(n(mine))})`);
+    mine.forEach((s) => add(g, "one:" + s.scan, `Only ${hzWhen(s)} (${pics(s.stops.length)})`));
+  });
+  if (![...sel.options].some((o) => o.value === hzWhich)) hzWhich = "";
+  sel.value = hzWhich;
+}
 async function hzPoll() {
   let r; try { r = await api("/api/horizon/state"); } catch (e) { return; }
   const st = r.state;
-  hzAllScans = r.scans || (r.latest ? [r.latest] : []);
+  hzAllScans = r.scans || [];
   if (st.error && st.error !== _hzLastError) { logError("horizon scan", st.error); _hzLastError = st.error; }
   const skippedAz = (st.skipped || []).map(s => typeof s === "object" ? `${s.az}° (${s.reason})` : `${s}°`).join(", ");
   $("hz-status").textContent = st.running ? `Scan: ${st.phase} (${st.index + 1} of ${st.total})` : (st.error ? "⚠ Scan stopped: " + st.error : (skippedAz ? `Skipped: ${skippedAz}` : ""));
   $("hz-scan").disabled = st.running; $("hz-stopscan").disabled = !st.running;
   // Build a key from all scans (not just the latest) so thumbnails update when any scan changes
-  const key = hzAllScans.map((s) => s.scan + ":" + s.stops.length).join(",");
+  const list = hzAllScans.map((s) => s.scan + ":" + s.stops.length).join(",");
+  if (list !== $("hz-session").dataset.key) { hzFillSessions(); $("hz-session").dataset.key = list; }
+  const key = hzWhich + "|" + list, shown = hzChosen();
   if (key !== $("hz-thumbs").dataset.key) {
     $("hz-thumbs").dataset.key = key; $("hz-thumbs").innerHTML = "";
-    hzAllScans.forEach((sc) => {
-      if (hzAllScans.length > 1) {
-        const lbl = document.createElement("div"); lbl.className = "hz-scan-label"; lbl.textContent = sc.scan;
+    shown.forEach((sc) => {
+      if (shown.length > 1) {
+        const lbl = document.createElement("div"); lbl.className = "hz-scan-label"; lbl.textContent = hzWhen(sc);
         $("hz-thumbs").append(lbl);
       }
       hzScan = sc;  // needed by hzOpen
       sc.stops.forEach((p) => {
-        const d = document.createElement("div"), marked = (UI.horizon || []).some((q) => Math.abs(q.az - p.az) < 0.6 && q.src === p.file);
+        const d = document.createElement("div"), marked = (UI.horizon || []).some((q) => Math.abs(q.az - p.az) < 0.6 && (q.src === hzSrc(sc, p) || q.src === p.file));
         const climbed = p.climbed ? ` ↑${p.alt.toFixed(0)}°` : "";
         d.className = marked ? "done" : ""; d.innerHTML = `<img src="/api/horizon/image/${sc.scan}/${p.file}"><span>${p.az.toFixed(0)}°${climbed}</span>`;
         const scanRef = sc;  // capture for closure
@@ -2346,24 +2372,38 @@ async function hzPoll() {
     });
   }
 }
+// The mark that ties a horizon point to the picture it was clicked in.
+const hzSrc = (sc, p) => `${sc.scan}/${p.file}`;
+// Before the first click in a session: offer to drop the points that were clicked in another session's pictures.
+const hzKept = new Set();
+function hzDropOthers(sc) {
+  const mine = new Set(hzAllScans.filter((s) => s.session === sc.session).map((s) => s.scan));
+  const other = (q) => /^\d{8}-\d{6}\//.test(q.src || "") && !mine.has(q.src.split("/")[0]);
+  const n = (UI.horizon || []).filter(other).length;
+  if (!n || hzKept.has(sc.session)) return;
+  if (confirm(`Your horizon has ${n} point${n === 1 ? "" : "s"} from another scan session. Remove them, so the two do not mix?`)) UI.horizon = UI.horizon.filter((q) => !other(q));
+  else hzKept.add(sc.session);
+}
 // Open a horizon scan picture in the viewer; clicking it sets the horizon height at that direction.
 function hzOpen(p) {
   const v = $("hz-viewer"), img = $("hz-vimg"), line = $("hz-vline");
   $("hz-vt").textContent = `Facing ${p.az.toFixed(0)}° (camera aimed ${p.alt.toFixed(1)}° above the horizon)`;
   img.src = `/api/horizon/image/${hzScan.scan}/${p.file}`; line.style.display = "none"; v.hidden = false;
+  const src = hzSrc(hzScan, p), sc = hzScan;
   img.parentElement.onclick = (e) => {
+    hzDropOthers(sc);
     const r = img.getBoundingClientRect(), fy = (e.clientY - r.top) / r.height;
     const alt = Math.max(0, p.alt + (0.5 - fy) * p.fov_h);   // assumes the top of the frame is up
-    // Remove any prior mark from THIS frame, then merge: if another scan already has a point
+    // Remove any prior mark from THIS frame, then merge: if another picture already has a point
     // at nearly the same azimuth, keep whichever is higher (more blocked)
-    UI.horizon = (UI.horizon || []).filter((q) => q.src !== p.file);
-    const nearby = UI.horizon.findIndex((q) => Math.abs(q.az - p.az) < 1.5 && q.src !== p.file);
+    UI.horizon = (UI.horizon || []).filter((q) => q.src !== src);
+    const nearby = UI.horizon.findIndex((q) => Math.abs(q.az - p.az) < 1.5 && q.src !== src);
     if (nearby >= 0 && UI.horizon[nearby].alt >= alt) {
       // existing point from another scan is already higher (more blocked); keep it, still mark this frame
-      UI.horizon.push({ az: p.az, alt: +alt.toFixed(1), src: p.file, superseded: true });
+      UI.horizon.push({ az: p.az, alt: +alt.toFixed(1), src, superseded: true });
     } else {
       if (nearby >= 0) UI.horizon.splice(nearby, 1);  // replace the lower point from the other scan
-      UI.horizon.push({ az: p.az, alt: +alt.toFixed(1), src: p.file });
+      UI.horizon.push({ az: p.az, alt: +alt.toFixed(1), src });
     }
     line.style.top = (e.clientY - r.top) + "px"; line.style.display = "block";
     hzSave(); $("hz-vh").textContent = `Saved: ${alt.toFixed(1)}° at ${p.az.toFixed(0)}°. Click again to change it, or close.`; $("hz-thumbs").dataset.key = "";
@@ -2375,7 +2415,7 @@ function initHzPaint() {
   const box = $("hz-painter"); document.body.append(box);
   const img = $("hzp-img"), mask = $("hzp-mask"), grid = $("hzp-grid"), stage = $("hzp-stage"), msg = $("hzp-msg");
   const mg = mask.getContext("2d", { willReadFrequently: true });
-  let erase = false, down = false, last = null, saveT = null, width = 1800, ready = false;
+  let erase = false, down = false, last = null, saveT = null, width = 1800, ready = false, session = "", help = msg.textContent;
   const dpp = () => 360 / img.naturalWidth;  // degrees per pixel
   // Draw the compass and altitude lines over the picture.
   function drawGrid() {
@@ -2398,7 +2438,9 @@ function initHzPaint() {
     mg.beginPath(); mg.moveTo(a[0], a[1]); mg.lineTo(b[0], b[1]); mg.stroke();
   }
   // Send the painting to the server a moment after the last stroke so it survives a restart.
-  function keep() { clearTimeout(saveT); saveT = setTimeout(() => mask.toBlob((b) => b && fetch("/api/horizon/mask", { method: "PUT", body: b })), 600); }
+  function keep() { clearTimeout(saveT); saveT = setTimeout(send, 600); }
+  function send() { clearTimeout(saveT); saveT = null; const to = maskUrl(); mask.toBlob((b) => b && fetch(to, { method: "PUT", body: b })); }
+  const maskUrl = () => "/api/horizon/mask?session=" + encodeURIComponent(session);
   mask.onpointerdown = (e) => { if (!ready) return; down = true; mask.setPointerCapture(e.pointerId); last = pos(e); stroke(last, last); e.preventDefault(); };
   mask.onpointermove = (e) => { if (!down) return; const p = pos(e); stroke(last, p); last = p; };
   mask.onpointerup = mask.onpointercancel = () => { if (down) { down = false; keep(); } };
@@ -2423,11 +2465,27 @@ function initHzPaint() {
   };
   img.onload = () => {
     mask.width = grid.width = img.naturalWidth; mask.height = grid.height = img.naturalHeight; drawGrid(); ready = true;
-    const m = new Image(); m.onload = () => { mg.clearRect(0, 0, mask.width, mask.height); mg.drawImage(m, 0, 0, mask.width, mask.height); };
-    m.src = "/api/horizon/mask?t=" + Date.now();  // a 404 just leaves it empty
+    stage.style.visibility = ""; msg.textContent = help;
+    const mine = session, m = new Image(); m.onload = () => { if (mine !== session) return; mg.clearRect(0, 0, mask.width, mask.height); mg.drawImage(m, 0, 0, mask.width, mask.height); };
+    m.src = maskUrl() + "&t=" + Date.now();  // a 404 just leaves it empty
   };
-  img.onerror = () => { ready = false; msg.textContent = "There is no stitched horizon picture yet. Ask Claude to stitch the horizon scan photos first."; };
-  $("hz-paint").onclick = () => { box.hidden = false; setZoom(Math.min(window.innerWidth * 0.9, 2400) * 1.0); img.src = "/api/horizon/pano?t=" + Date.now(); };
+  // Open the painter on the session chosen in the list. Its stitched picture and its painting are its own.
+  $("hz-paint").onclick = async () => {
+    if (saveT) send();                                   // a last stroke still belongs to the session it was painted on
+    const scans = hzChosen(), first = scans[scans.length - 1], mount = ($("mount-mode") || {}).value || "";
+    session = hzWhich || (first || {}).session || ""; ready = false; stage.style.visibility = "hidden"; box.hidden = false;
+    $("hzp-title").textContent = "Paint the obstructions" + (first ? `: scan of ${hzWhen(first)}` : "");
+    setZoom(Math.min(window.innerWidth * 0.9, 2400)); msg.textContent = "Stitching the pictures of this scan. The first time takes some seconds…";
+    const mine = session;
+    try {
+      const r = await fetch(`/api/horizon/pano?session=${encodeURIComponent(session)}&mount=${mount}`, { cache: "no-store" });
+      if (!r.ok) throw new Error((await r.json()).error);
+      const url = URL.createObjectURL(await r.blob());
+      if (mine !== session) return;
+      if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+      img.src = url;
+    } catch (e) { if (mine === session) msg.textContent = e.message; }
+  };
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" && !box.hidden) box.hidden = true; });
 }
 // ---------- dew heater: On and Off buttons in the Telescope panel ----------
@@ -2458,10 +2516,11 @@ function initHorizon() {
   $("hz-trace").onclick = () => { if (UI.sv_trace) { UI.sv_trace = false; $("hz-trace").textContent = "Trace by hand on the panorama"; svDraw(); return; } UI.sv_trace = true; $("hz-trace").textContent = "Done tracing"; UI.sv_mode = "pano"; $("sv-dome").classList.remove("on"); $("sv-pano").classList.add("on"); showPanel("skyview-card"); svDraw(); };
   $("hz-undo").onclick = () => { (UI.horizon || []).pop(); hzSave(); };
   $("hz-clear").onclick = () => { if (!(UI.horizon || []).length || confirm("Clear the whole horizon?")) { UI.horizon = []; hzSave(); $("hz-thumbs").dataset.key = ""; } };
+  $("hz-session").onchange = () => { hzWhich = $("hz-session").value; hzPoll(); };
   $("hz-scan").onclick = async () => {
     const camEl = $("hz-camera");
-    const r = await fetch("/api/horizon/scan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step_deg: +$("hz-step").value, alt_deg: +$("hz-alt").value, exposure_s: +$("hz-exp").value, camera: camEl ? camEl.value : "telephoto" }) });
-    const j = await r.json(); if (!j.ok) $("hz-status").textContent = j.error; else { $("hz-thumbs").dataset.key = "x"; hzPoll(); }
+    const r = await fetch("/api/horizon/scan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ step_deg: +$("hz-step").value, alt_deg: +$("hz-alt").value, exposure_s: +$("hz-exp").value, camera: camEl ? camEl.value : "telephoto", new_session: $("hz-new").checked }) });
+    const j = await r.json(); if (!j.ok) $("hz-status").textContent = j.error; else { hzWhich = ""; $("hz-new").checked = false; $("hz-thumbs").dataset.key = "x"; hzPoll(); }
   };
   $("hz-stopscan").onclick = () => fetch("/api/horizon/stop", { method: "POST" });
   hzPoll(); setInterval(hzPoll, 2500);

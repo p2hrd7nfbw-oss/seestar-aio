@@ -6,6 +6,23 @@ The log starts at version 46.
 
 ---
 
+## Version 121: Choose which horizon scan to stitch
+*Needs an app restart (Python change).*
+
+**Added**
+- Horizon tab: a **Horizon scan** list. The stitched picture, the painting and the small pictures below all come from the session you choose, so two scans are never mixed. Scans made within an hour of each other are one session, and existing scans are sorted the same way. You can also choose a single scan of a session.
+- The app now makes the stitched picture by itself, with the first press of **Paint obstructions on the stitched picture**. It works for scans with the scope on a wedge or flat on its tripod.
+- A **new session** box next to **Start scan**, for when the telescope was moved within the hour.
+- The Claude bridge's `start_horizon_scan` has the same `new_session` choice.
+
+**Changed**
+- Each session keeps its own painting. The painting you already had stays with the session it was made on.
+- Clicking the skyline in a picture first offers to remove points that came from another session.
+
+**Fixed**
+- Points clicked in pictures from different scans at the same compass direction replaced each other.
+- Repeated pictures, and pictures taken while the scope was still moving, are left out of the stitched picture.
+
 ## Version 120: Abort slew stops the scope for good
 *Needs an app restart (Python change).*
 

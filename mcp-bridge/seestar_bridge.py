@@ -444,9 +444,10 @@ def stop_calibration():
     return _post("/api/calibration/stop")
 
 
-def start_horizon_scan(step_deg: float = 30, alt_deg: float = 8, exposure_s: float = 0.05, camera: str = "telephoto"):
-    """Start the horizon scan: slew around the horizon and save one frame per compass stop."""
-    return _post("/api/horizon/scan", {"step_deg": step_deg, "alt_deg": alt_deg, "exposure_s": exposure_s, "camera": camera}, timeout=60)
+def start_horizon_scan(step_deg: float = 30, alt_deg: float = 8, exposure_s: float = 0.05, camera: str = "telephoto", new_session: bool = False):
+    """Start the horizon scan: slew around the horizon and save one frame per compass stop. Scans made within an hour of
+    each other are one session and are stitched together; new_session=True keeps this one apart (the scope was moved)."""
+    return _post("/api/horizon/scan", {"step_deg": step_deg, "alt_deg": alt_deg, "exposure_s": exposure_s, "camera": camera, "new_session": new_session}, timeout=60)
 
 
 def stop_horizon_scan():

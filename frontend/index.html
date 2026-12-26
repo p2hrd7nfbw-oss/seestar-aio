@@ -373,7 +373,8 @@
         <h2>Horizon <small id="hz-count"></small></h2>
         <p class="muted">Tells the app where trees and buildings block the sky, so blocked targets are flagged and shaded on the Sky view. Two ways: trace it by hand, or let the scope photograph it.</p>
         <div class="row"><button id="hz-trace">Trace by hand on the panorama</button> <button id="hz-undo">Undo point</button> <button id="hz-clear">Clear horizon</button></div>
-        <div class="row"><button id="hz-paint" title="Opens the stitched picture of your whole horizon. Paint over the fence, house and trees, then save it as your horizon.">Paint obstructions on the stitched picture</button></div>
+        <div class="row"><label class="muted">Horizon scan <select id="hz-session" title="Which scan the stitched picture and the pictures below come from. Scans made within an hour of each other are one session."></select></label>
+          <button id="hz-paint" title="Stitches the pictures of the chosen scan into one view of your whole horizon. Paint over the fence, house and trees, then save it as your horizon.">Paint obstructions on the stitched picture</button></div>
         <h3>Manual aim</h3>
         <p class="muted">Use the arrows to aim the scope, watch the live frame, then click the skyline. Each click records one horizon point at that altitude and azimuth.</p>
         <div id="hz-manual-section">
@@ -445,6 +446,7 @@
               <option value="wide">Wide angle</option>
             </select>
           </label>
+          <label class="muted" title="Scans made within an hour of each other are stitched together. Tick this if you moved the telescope, or to keep this scan apart."><input id="hz-new" type="checkbox"> new session</label>
           <button id="hz-scan">Start scan</button> <button id="hz-stopscan">Stop</button>
         </div>
         <div class="muted" id="hz-status"></div>
@@ -654,7 +656,7 @@
 <div id="hz-painter" hidden>
   <div class="hz-box" style="width:96vw">
     <div class="row" style="margin:0 0 6px;gap:6px;align-items:center;flex-wrap:wrap">
-      <b style="flex:1">Paint the obstructions</b>
+      <b id="hzp-title" style="flex:1">Paint the obstructions</b>
       <button id="hzp-paint" class="on">Paint</button><button id="hzp-erase">Erase</button>
       <label class="muted mini">Brush <input id="hzp-size" type="range" min="6" max="160" value="40" style="width:110px"></label>
       <button id="hzp-out">Zoom out</button><button id="hzp-in">Zoom in</button>

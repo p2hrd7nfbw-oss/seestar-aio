@@ -7,7 +7,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 import ephemeris, targets, catalog, session_log, quality, settings
 import hips as _hips
 from calibration import CalibrationRunner, library as cal_library
-from horizon import HorizonScan, latest_scan, all_scans, horizon_alt
+import horizon_pano
+from horizon import HorizonScan, horizon_alt
 from live import LiveView
 from sim import SimTelescope
 
@@ -1842,7 +1843,7 @@ def horizon_scan_start():
     d = request.get_json(force=True, silent=True) or {}
     try:
         scan = hscan.start(d.get("step_deg", 30), d.get("alt_deg", 8), d.get("exposure_s", 0.05),
-                           camera=d.get("camera", "telephoto"))
+                           camera=d.get("camera", "telephoto"), new_session=bool(d.get("new_session")))
     except Exception as e:
         return jsonify(ok=False, error=str(e)), 409
     return jsonify(ok=True, scan=scan)
@@ -2034,37 +2035,48 @@ def horizon_auto_scan_state():
 
 @app.get("/api/horizon/state")
 def horizon_state():
-    """GET /api/horizon/state: horizon scan progress, the latest scan and the list of scans."""
-    return jsonify(state=hscan.state, latest=latest_scan(CAPDIR), scans=all_scans(CAPDIR))
+    """GET /api/horizon/state: horizon scan progress and every scan, newest first, each with the session it belongs to."""
+    return jsonify(state=hscan.state, scans=horizon_pano.scans(CAPDIR)[::-1])
 
 
 @app.get("/api/horizon/pano")
-def horizon_pano():
-    """GET /api/horizon/pano: the stitched picture of the whole horizon (made from the horizon scan rings), used by the paint tool."""
-    d = os.path.join(CAPDIR, "_horizon")
-    if not os.path.exists(os.path.join(d, "pano.jpg")):
-        return jsonify(error="no stitched horizon picture yet"), 404
-    return send_from_directory(d, "pano.jpg", mimetype="image/jpeg")
+def horizon_pano_get():
+    """GET /api/horizon/pano?session=ID&mount=equatorial|altaz: the stitched picture of one horizon session, used by the paint
+    tool. It is made here the first time, which takes some seconds. session: see horizon_pano.pick (empty = the newest)."""
+    mount = request.args.get("mount") or CFG.get("mount_mode", "equatorial")
+    try:
+        path = horizon_pano.pano(CAPDIR, request.args.get("session"), loc()[0], mount)
+    except Exception as e:
+        return jsonify(error=f"The pictures could not be stitched: {e}"), 500
+    if not path:
+        return jsonify(error="There are no horizon scan pictures yet. Run a scan first, under Photograph it (auto)."), 404
+    return send_from_directory(os.path.dirname(path), os.path.basename(path), mimetype="image/jpeg")
 
 
 @app.get("/api/horizon/mask")
 def horizon_mask_get():
-    """GET /api/horizon/mask: the obstructions you painted on the stitched picture (a PNG), so the painting survives a restart."""
-    d = os.path.join(CAPDIR, "_horizon")
-    if not os.path.exists(os.path.join(d, "paint_mask.png")):
+    """GET /api/horizon/mask?session=ID: the obstructions you painted on that session's stitched picture (a PNG), so the painting survives a restart."""
+    try:
+        path = horizon_pano.mask_path(CAPDIR, request.args.get("session", ""))
+    except ValueError as e:
+        return jsonify(error=str(e)), 400
+    if not os.path.exists(path):
         return jsonify(error="nothing painted yet"), 404
-    return send_from_directory(d, "paint_mask.png", mimetype="image/png")
+    return send_from_directory(os.path.dirname(path), os.path.basename(path), mimetype="image/png")
 
 
 @app.put("/api/horizon/mask")
 def horizon_mask_put():
-    """PUT /api/horizon/mask: save the painted obstructions (a PNG sent as the request body)."""
+    """PUT /api/horizon/mask?session=ID: save the painted obstructions (a PNG sent as the request body)."""
     data = request.get_data()
     if not data.startswith(b"\x89PNG") or len(data) > 8_000_000:
         return jsonify(ok=False, error="expected a PNG under 8 MB"), 400
-    d = os.path.join(CAPDIR, "_horizon")
-    os.makedirs(d, exist_ok=True)
-    with open(os.path.join(d, "paint_mask.png"), "wb") as f:
+    try:
+        path = horizon_pano.mask_path(CAPDIR, request.args.get("session", ""), write=True)
+    except ValueError as e:
+        return jsonify(ok=False, error=str(e)), 400
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
         f.write(data)
     return jsonify(ok=True)
 

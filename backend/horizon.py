@@ -12,6 +12,7 @@ the stop is skipped and the scan continues."""
 import json, math, os, threading, time
 from datetime import datetime, timezone
 import numpy as np
+import horizon_pano
 from ephemeris import altaz
 from pngutil import auto_stretch, png_gray
 
@@ -86,14 +87,16 @@ class HorizonScan:
             time.sleep(0.4)
         return True
 
-    def start(self, step_deg=30, alt_deg=8, exposure_s=0.05, camera="telephoto"):
-        """Start a scan in the background. step_deg is the spacing between compass stops (clamped to 10-90), alt_deg the first altitude tried at each stop, exposure_s the starting exposure. Returns the scan id (a timestamp). Raises if a scan is already running."""
+    def start(self, step_deg=30, alt_deg=8, exposure_s=0.05, camera="telephoto", new_session=False):
+        """Start a scan in the background. step_deg is the spacing between compass stops (clamped to 10-90), alt_deg the first altitude tried at each stop, exposure_s the starting exposure, new_session keeps it apart from a scan made within the last hour. Returns the scan id (a timestamp). Raises if a scan is already running."""
         if self.state["running"]:
             raise RuntimeError("A horizon scan is already running")
         step = max(10, min(90, float(step_deg)))
         stops = [round(a, 1) for a in np.arange(0, 360, step)]
         scan = time.strftime("%Y%m%d-%H%M%S")
         os.makedirs(os.path.join(self.dir, "_horizon", scan), exist_ok=True)
+        if new_session:
+            horizon_pano.mark_new_session(self.dir, scan)
         self._stop = False
         self.state.update(running=True, phase="starting", index=0, total=len(stops), error=None, scan=scan, skipped=[], camera=camera)
         threading.Thread(target=self._run, args=(scan, stops, float(alt_deg), float(exposure_s)), daemon=True).start()
@@ -219,28 +222,3 @@ class HorizonScan:
                 pass
             self.on_event("horizon_scan", scan=scan, stops=len(meta), error=self.state["error"], stopped=self._stop)
             self.state.update(running=False, phase="")
-
-
-def latest_scan(capture_dir):
-    """The most recent saved horizon scan as {'scan': id, 'stops': [...]}, or None if there is none."""
-    base = os.path.join(capture_dir, "_horizon")
-    if not os.path.isdir(base):
-        return None
-    for name in sorted(os.listdir(base), reverse=True):
-        p = os.path.join(base, name, "meta.json")
-        if os.path.exists(p):
-            return {"scan": name, "stops": json.load(open(p))}
-    return None
-
-
-def all_scans(capture_dir):
-    """Every horizon scan, newest first. Used by the frontend to show all thumbnails across scans."""
-    base = os.path.join(capture_dir, "_horizon")
-    if not os.path.isdir(base):
-        return []
-    out = []
-    for name in sorted(os.listdir(base), reverse=True):
-        p = os.path.join(base, name, "meta.json")
-        if os.path.exists(p):
-            out.append({"scan": name, "stops": json.load(open(p))})
-    return out
