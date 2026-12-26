@@ -20,6 +20,17 @@ You need a 64-bit Windows 10 or 11 PC and an internet connection.
 Setup installs the rest by itself, including Python if the PC has none. Afterwards, double-click `start.bat` to open the app.
 You can run `setup.bat` again at any time to change your answers or repair the install.
 
+### Before you connect to the telescope
+
+The app cannot find the Seestar until both of these are set in the Seestar phone app:
+
+1. Put the Seestar in **station mode**, on the same Wi-Fi network as your PC.
+2. In the advanced settings, turn on **Seestar Alpaca**, then wait about two minutes. It is off by default, and it can switch off
+   when the scope restarts.
+
+Then open the arm in the phone app and close the phone app, so that only one app controls the scope. The full steps, and what to
+check if the scope is not found, are in [Connect your Seestar](docs/wiki/Connect-your-Seestar.md). The simulator needs none of this.
+
 ## Use
 
 Read the [guide](docs/GUIDE.md): connecting, your first picture, a whole night, and what to do when something fails. The
