@@ -22,6 +22,17 @@ Do this in daylight or dusk, with the scope connected and the arm open. The scan
 
 If the pictures are white or black, change the exposure and scan again.
 
+## Paint on the stitched picture
+
+The app can put the pictures of a scan together into one flat view of your whole horizon.
+
+1. Scan with the **wide angle** camera. Repeat the scan at a few altitudes, such as 8, 20 and 32 degrees, if your trees or walls are tall. Scans made within an hour of each other count as one **session**.
+2. Choose the session under **Horizon scan**. Only its pictures are used, so an older scan never gets mixed in. To use just one scan of a session, choose its **Only** line.
+3. Press **Paint obstructions on the stitched picture**. The first time takes some seconds.
+4. Paint over everything that blocks the sky, then press **Save as my horizon**.
+
+Each session keeps its own painting. If you move the telescope and scan again within the hour, tick **new session** first. The mount setting (alt-az or equatorial) must be the one the scan was made with.
+
 ## Aim yourself
 
 Under **Manual aim**, move the scope with the arrows, press **Grab frame** or **Live feed**, and click the skyline in the picture. Each click adds one point. Do not aim near the Sun.
