@@ -23,6 +23,15 @@ The log starts at version 46.
 - Points clicked in pictures from different scans at the same compass direction replaced each other.
 - Repeated pictures, and pictures taken while the scope was still moving, are left out of the stitched picture.
 
+## Version 120: Abort slew stops the scope for good
+*Needs an app restart (Python change).*
+
+**Fixed**
+- **Abort slew** stopped the slew, but the automatic centring kept going and could move the scope to the target again. It now stops the centring too, and **Centre on disc**.
+- **Abort slew** could wait up to a minute behind an image download. It now goes to the scope straight away.
+- A stop that did not reach the scope looked like it had worked. The app now says so.
+- A horizon scan that was stopped while taking a picture could make one more move first.
+
 ## Version 119: Only the app in the download
 *If you installed the launcher for Claude Desktop, run `mcp-bridge/install-launcher.bat` once more: it moved.*
 

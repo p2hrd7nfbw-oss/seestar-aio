@@ -404,10 +404,14 @@ def set_solve_config():
 
 @app.post("/api/abort")
 def abort():
-    """POST /api/abort: stop the playlist, any horizon scan and the slew."""
-    runner["stop"] = True
+    """POST /api/abort: stop the playlist, any horizon scan, centring and the slew."""
+    runner["stop"] = _ctr["stop"] = True
     hscan.stop()
-    scope.abort()
+    try:
+        scope.abort()
+    except Exception as e:
+        return jsonify(ok=False, error=f"The stop did not get through: {e}. If the scope is still moving, switch it "
+                                       "off by hand"), 502
     return jsonify(ok=True)
 
 
@@ -944,6 +948,8 @@ def _run_queue(entries):
                 log("queue_panel_skipped", target=q["name"], reason=why, frames_wanted=int(q.get("frames", 1)))
                 runner.setdefault("skipped", []).append(q["name"])
                 continue
+            if runner["stop"]:
+                break
             runner.update(index=i, phase="slewing")
             scope.slew(q["ra"], q["dec"], q["name"])
             if not _wait(lambda: not scope.status().get("slewing")):
@@ -1294,7 +1300,7 @@ def library_delete_target():
 
 
 # ---------------- centre the Moon, a planet or the Sun in the frame (the plate solver can't, it needs stars) ----------------
-_ctr = {"running": False, "msg": "", "result": None, "error": None}
+_ctr = {"running": False, "stop": False, "msg": "", "result": None, "error": None}
 
 
 def _disc_centre(exp_s):
@@ -1330,6 +1336,8 @@ def _move_altaz(daz, dalt, name):
     now = datetime.now(timezone.utc)
     a, z = get_altaz(st["ra"], st["dec"], lat, lon, now)
     ra, dec = radec_from_altaz(max(-5.0, min(85.0, a + dalt)), (z + daz) % 360, lat, lon, now)
+    if _ctr["stop"]:
+        raise RuntimeError("Stopped")
     scope.slew(ra, dec, name, solve=False)
     _wait_still()
 
@@ -1348,7 +1356,7 @@ def center_disc():
         return jsonify(ok=False, error="Centring needs the real scope"), 400
     if st.get("capturing") or runner["running"] or _ctr["running"]:
         return jsonify(ok=False, error="Wait for the capture, playlist or earlier centring to finish"), 409
-    _ctr.update(running=True, msg="looking for the disc", result=None, error=None)
+    _ctr.update(running=True, stop=False, msg="looking for the disc", result=None, error=None)
 
     def job():
         """Background job: measure, two test moves, one correction, check."""
