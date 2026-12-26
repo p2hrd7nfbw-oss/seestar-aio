@@ -148,14 +148,14 @@ class HorizonScan:
                 best_arr = best_e = best_alt = None
                 refused_alt = current_alt  # tracks retries after a scope refusal
                 # --- climb loop at this azimuth ---
-                while current_alt <= CLIMB_CEILING_DEG:
+                while current_alt <= CLIMB_CEILING_DEG and not self._stop:
                     self.state.update(index=i, phase=f"slewing to {az:.0f}° / {current_alt:.0f}°")
                     ra, dec = radec_from_altaz(current_alt, az, self.lat, self.lon, datetime.now(timezone.utc))
                     if self.near_sun(ra, dec):
                         break  # skip this whole stop if near Sun at any altitude
                     # --- slew, retrying upward if scope refuses (0x4FF below-horizon) ---
                     slew_ok = False
-                    while current_alt <= max(REFUSE_MAX_ALT, CLIMB_CEILING_DEG):
+                    while current_alt <= max(REFUSE_MAX_ALT, CLIMB_CEILING_DEG) and not self._stop:
                         try:
                             self.scope.slew(ra, dec, "Horizon scan", solve=False)
                             slew_ok = True
@@ -170,6 +170,8 @@ class HorizonScan:
                                 ra, dec = radec_from_altaz(current_alt, az, self.lat, self.lon, datetime.now(timezone.utc))
                             else:
                                 raise  # unexpected error — let the outer handler catch it
+                    if self._stop:
+                        break
                     if not slew_ok:
                         self.state["skipped"].append({"az": az, "reason": "below scope horizon limit"})
                         best_arr = None  # ensure this stop is marked as skipped below

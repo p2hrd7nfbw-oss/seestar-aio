@@ -1765,7 +1765,11 @@ $("btn-disconnect").onclick = async () => {
   $("btn-disconnect").disabled = false; $("btn-disconnect").textContent = "Disconnect";
   pollStatus();
 };
-$("btn-abort").onclick = () => post("/api/abort");
+$("btn-abort").onclick = async () => {
+  let j;
+  try { j = await (await post("/api/abort")).json(); } catch { j = { ok: false, error: "The app did not answer" }; }
+  if (!j.ok) alert(j.error);      // a stop that did not get through must never look like it worked
+};
 $("btn-live").onclick = () => {
   if (window.pywebview && window.pywebview.api) window.pywebview.api.open_live();
   else window.open("/live.html", "seestar-live", "width=960,height=600");
